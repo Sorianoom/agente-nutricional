@@ -283,7 +283,12 @@ def macros_page(request: Request):
         return HTMLResponse(
             template.render({"request": request, "profile": None})
         )
-    formula_result = apply_pending_compensation(compute_formula_macro_target(profile))
+    try:
+        formula_result = apply_pending_compensation(compute_formula_macro_target(profile))
+    except ValueError:
+        return HTMLResponse(
+            template.render({"request": request, "profile": profile, "missing_body_metrics": True})
+        )
     agent_result = get_latest_agent_macro_target()
     return HTMLResponse(
         template.render(
@@ -627,7 +632,10 @@ def cerrar_dia(request: Request):
     profile = get_user_profile()
     if profile is None:
         raise HTTPException(status_code=400, detail="Falta completar el perfil")
-    target = compute_formula_macro_target(profile)
+    try:
+        target = compute_formula_macro_target(profile)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail="Falta registrar alguna medida corporal") from error
     real_totals = get_today_totals()
     close_day_and_check_compensation(real_totals, target)
     return HTMLResponse('<div class="card"><p><span class="badge good">Dia cerrado</span></p></div>')
@@ -786,10 +794,10 @@ def corregir_meal(
             diet_version_id = cur.fetchone()[0]
 
     profile = get_user_profile()
-    if profile is not None:
-        target = compute_formula_macro_target(profile)
+    target = _current_macro_target("formula", profile) if profile is not None else None
+    if target is not None:
         real_totals = get_diet_version_totals(diet_version_id)
-        replace_or_clear_after_correction(real_totals, target)
+        replace_or_clear_after_correction(real_totals, target[0])
 
     template = templates.get_template("corregir.html")
     return HTMLResponse(

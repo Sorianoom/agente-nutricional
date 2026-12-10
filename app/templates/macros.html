@@ -13,6 +13,10 @@
 <div class="card">
   <p>Falta completar el <a href="/perfil">perfil</a> antes de calcular macros.</p>
 </div>
+{% elif missing_body_metrics %}
+<div class="card">
+  <p>Falta registrar al menos una <a href="/medidas">medida corporal</a> para calcular macros.</p>
+</div>
 {% else %}
 <div class="card-grid">
   <div class="card" id="formula-result">

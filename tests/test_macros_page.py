@@ -21,8 +21,25 @@ def _seed_profile():
             )
 
 
+def _seed_one_body_metric():
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO body_metrics (measured_on, weight_kg, body_fat_pct, source_pdf_filename) "
+                "VALUES (CURRENT_DATE, 78.0, 15.0, 'test_macros')"
+            )
+
+
+def test_macros_page_asks_for_body_metrics_when_there_are_none():
+    _seed_profile()
+    response = client.get("/macros")
+    assert response.status_code == 200
+    assert "medida corporal" in response.text
+
+
 def test_macros_page_falls_back_to_mifflin_without_enough_body_metrics():
     _seed_profile()
+    _seed_one_body_metric()
     response = client.get("/macros")
     assert response.status_code == 200
     assert "mifflin" in response.text.lower() or "formula" in response.text.lower()

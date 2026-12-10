@@ -7,6 +7,7 @@ os.environ["POSTGRES_DB"] = "nutricion_test"
 from pathlib import Path  # noqa: E402
 
 import psycopg  # noqa: E402
+import pytest  # noqa: E402
 
 from app.db import get_connection  # noqa: E402
 
@@ -40,3 +41,18 @@ def _apply_schema() -> None:
 
 _create_test_database_if_missing()
 _apply_schema()
+
+
+@pytest.fixture(autouse=True)
+def _clean_database():
+    """Each test starts from empty tables, so no test depends on what another left behind."""
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT string_agg(quote_ident(tablename), ', ') FROM pg_tables "
+                "WHERE schemaname = 'public'"
+            )
+            tables = cur.fetchone()[0]
+            if tables:
+                cur.execute(f"TRUNCATE {tables} RESTART IDENTITY CASCADE")
+    yield
