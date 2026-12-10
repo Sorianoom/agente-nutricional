@@ -8,6 +8,7 @@ dependencies = [
     "claude-agent-sdk",
     "fastapi",
     "jinja2",
+    "markdown-it-py>=4.3.0",
     "psycopg[binary]",
     "python-dotenv",
     "python-multipart",

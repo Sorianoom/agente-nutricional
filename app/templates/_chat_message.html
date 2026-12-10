@@ -1,0 +1,29 @@
+{% if m.role == 'user' %}
+<div class="msg user"><div class="bubble">{{ m.content }}</div></div>
+{% else %}
+<div class="msg assistant">
+  <div class="avatar" aria-hidden="true">N</div>
+  <div class="bubble">
+    {% if m.tools %}<p class="tools">{% for t in m.tools %}<span class="chip">{{ t }}</span>{% endfor %}</p>{% endif %}
+    <div class="md">{{ m.html | safe }}</div>
+    {% for a in m.actions %}
+    <div class="action-card" id="action-{{ a.id }}">
+      <p class="action-title">Apuntar en <strong>{{ a.meal }}</strong></p>
+      <ul>
+        {% for it in a["items"] %}
+        <li><span>{{ it.food }} · {{ "%.0f" | format(it.grams) }} g</span>
+          <span class="num">{% if it.unmatched %}sin datos{% else %}{{ "%.0f" | format(it.kcal) }} kcal · P {{ "%.0f" | format(it.protein_g) }} · C {{ "%.0f" | format(it.carbs_g) }} · G {{ "%.0f" | format(it.fat_g) }}{% endif %}</span></li>
+        {% endfor %}
+      </ul>
+      {% if a.status == 'pending' %}
+      <div class="action-buttons">
+        <button hx-post="/chat/acciones/{{ a.id }}/confirmar" hx-target="#action-{{ a.id }} .action-buttons" hx-swap="outerHTML">Confirmar</button>
+        <button class="secondary" hx-post="/chat/acciones/{{ a.id }}/descartar" hx-target="#action-{{ a.id }} .action-buttons" hx-swap="outerHTML">Descartar</button>
+      </div>
+      {% elif a.status == 'done' %}<p class="action-status good">Apuntado ✓</p>
+      {% else %}<p class="action-status">Descartado.</p>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}

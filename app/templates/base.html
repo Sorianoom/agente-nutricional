@@ -155,6 +155,7 @@
     .htmx-indicator { display: none; color: var(--ink-secondary); font-size: 0.85rem; }
     .htmx-request .htmx-indicator { display: inline; }
   </style>
+  {% block head %}{% endblock %}
 </head>
 <body>
   <nav class="nav">
@@ -166,6 +167,7 @@
     <a href="/registrar-comida" {% if request.url.path == '/registrar-comida' %}class="active"{% endif %}>Registrar comida</a>
     <a href="/antojo" {% if request.url.path == '/antojo' %}class="active"{% endif %}>Antojo</a>
     <a href="/corregir" {% if request.url.path == '/corregir' %}class="active"{% endif %}>Corregir</a>
+    <a href="/chat" {% if request.url.path.startswith('/chat') %}class="active"{% endif %}>Chat</a>
   </nav>
   <main class="page">
     {% block content %}{% endblock %}

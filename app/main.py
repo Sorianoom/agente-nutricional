@@ -538,7 +538,7 @@ def get_or_create_today_diet_version() -> int:
         return cur.fetchone()[0]
 
 
-def add_ad_hoc_meal(food_item: str, quantity_grams: float) -> None:
+def add_ad_hoc_meal(food_item: str, quantity_grams: float, meal_name: str = "extra") -> None:
     diet_version_id = get_or_create_today_diet_version()
     match = find_matching_food(food_item)
     matched_food_id = match["id"] if match else None
@@ -547,9 +547,9 @@ def add_ad_hoc_meal(food_item: str, quantity_grams: float) -> None:
             """
                 INSERT INTO diet_meals
                     (diet_version_id, day_label, meal_name, food_item, quantity_grams, matched_food_id)
-                VALUES (%s, 'dia', 'extra', %s, %s, %s)
+                VALUES (%s, 'dia', %s, %s, %s, %s)
                 """,
-            (diet_version_id, food_item, quantity_grams, matched_food_id),
+            (diet_version_id, meal_name, food_item, quantity_grams, matched_food_id),
         )
 
 
@@ -780,3 +780,9 @@ def dashboard(request: Request):
     }
     template = templates.get_template("dashboard.html")
     return HTMLResponse(template.render(context))
+
+
+# Registered last: app.chat imports helpers from this module lazily.
+from app.chat import router as chat_router  # noqa: E402
+
+app.include_router(chat_router)
