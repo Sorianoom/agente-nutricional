@@ -1,0 +1,33 @@
+[project]
+name = "agente-nutricional"
+version = "0.2.0"
+description = "Personal nutrition app with Claude agents: macro targets, diet generation, compensation and a chat assistant"
+requires-python = ">=3.13"
+dependencies = [
+    "anyio",
+    "claude-agent-sdk",
+    "fastapi",
+    "jinja2",
+    "psycopg[binary]",
+    "python-dotenv",
+    "python-multipart",
+    "requests",
+    "uvicorn[standard]",
+]
+
+[dependency-groups]
+dev = ["httpx", "pytest", "ruff"]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 110
+target-version = "py313"
+extend-exclude = ["docs"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

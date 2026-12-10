@@ -23,21 +23,17 @@ def compute_real_tdee(body_metrics: list[dict], diet_daily_kcal: list[dict]) -> 
         return None
 
     segment_tdees = []
-    for m1, m2 in zip(body_metrics, body_metrics[1:]):
+    for m1, m2 in zip(body_metrics, body_metrics[1:], strict=False):
         days = (m2["measured_on"] - m1["measured_on"]).days
         if days <= 0:
             continue
 
         versions_in_range = [
-            v
-            for v in diet_daily_kcal
-            if m1["measured_on"] <= v["valid_from"] < m2["measured_on"]
+            v for v in diet_daily_kcal if m1["measured_on"] <= v["valid_from"] < m2["measured_on"]
         ]
         if not versions_in_range:
             continue
-        avg_daily_kcal = sum(v["daily_kcal"] for v in versions_in_range) / len(
-            versions_in_range
-        )
+        avg_daily_kcal = sum(v["daily_kcal"] for v in versions_in_range) / len(versions_in_range)
 
         fat_mass_1 = m1["weight_kg"] * m1["body_fat_pct"] / 100
         fat_mass_2 = m2["weight_kg"] * m2["body_fat_pct"] / 100
@@ -50,9 +46,7 @@ def compute_real_tdee(body_metrics: list[dict], diet_daily_kcal: list[dict]) -> 
     return sum(segment_tdees) / len(segment_tdees)
 
 
-def mifflin_st_jeor(
-    age: int, sex: str, height_cm: float, weight_kg: float, activity_level: str
-) -> float:
+def mifflin_st_jeor(age: int, sex: str, height_cm: float, weight_kg: float, activity_level: str) -> float:
     bmr = 10 * weight_kg + 6.25 * height_cm - 5 * age
     bmr += 5 if sex == "M" else -161
     return bmr * ACTIVITY_MULTIPLIERS[activity_level]

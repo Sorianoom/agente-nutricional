@@ -1,7 +1,7 @@
 from datetime import date
 
 from app.db import get_connection
-from app.diet_generator import MACRO_KEYS, within_tolerance
+from app.diet_generator import within_tolerance
 
 DAYS_TOTAL = 3
 
@@ -16,13 +16,12 @@ def compute_delta(real_totals: dict, target: dict) -> dict:
 
 
 def get_active_compensation() -> dict | None:
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                "SELECT id, kcal_delta, protein_g_delta, carbs_g_delta, fat_g_delta, "
-                "days_total, created_at FROM pending_compensation LIMIT 1"
-            )
-            row = cur.fetchone()
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            "SELECT id, kcal_delta, protein_g_delta, carbs_g_delta, fat_g_delta, "
+            "days_total, created_at FROM pending_compensation LIMIT 1"
+        )
+        row = cur.fetchone()
     if row is None:
         return None
     days_elapsed = (date.today() - row[6]).days
@@ -42,28 +41,26 @@ def get_active_compensation() -> dict | None:
 
 
 def _delete_compensation(compensation_id: int) -> None:
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute("DELETE FROM pending_compensation WHERE id = %s", (compensation_id,))
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute("DELETE FROM pending_compensation WHERE id = %s", (compensation_id,))
 
 
 def _insert_compensation(delta: dict) -> None:
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
                 INSERT INTO pending_compensation
                     (kcal_delta, protein_g_delta, carbs_g_delta, fat_g_delta, days_total, created_at)
                 VALUES (%s, %s, %s, %s, %s, CURRENT_DATE)
                 """,
-                (
-                    delta["kcal_delta"],
-                    delta["protein_g_delta"],
-                    delta["carbs_g_delta"],
-                    delta["fat_g_delta"],
-                    DAYS_TOTAL,
-                ),
-            )
+            (
+                delta["kcal_delta"],
+                delta["protein_g_delta"],
+                delta["carbs_g_delta"],
+                delta["fat_g_delta"],
+                DAYS_TOTAL,
+            ),
+        )
 
 
 def create_or_merge_compensation(delta: dict) -> None:
@@ -95,22 +92,21 @@ def replace_or_clear_after_correction(real_totals: dict, target: dict) -> None:
         _delete_compensation(active["id"])
         return
     delta = compute_delta(real_totals, target)
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
                 UPDATE pending_compensation
                 SET kcal_delta = %s, protein_g_delta = %s, carbs_g_delta = %s, fat_g_delta = %s
                 WHERE id = %s
                 """,
-                (
-                    delta["kcal_delta"],
-                    delta["protein_g_delta"],
-                    delta["carbs_g_delta"],
-                    delta["fat_g_delta"],
-                    active["id"],
-                ),
-            )
+            (
+                delta["kcal_delta"],
+                delta["protein_g_delta"],
+                delta["carbs_g_delta"],
+                delta["fat_g_delta"],
+                active["id"],
+            ),
+        )
 
 
 def apply_pending_compensation(target: dict) -> dict:

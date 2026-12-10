@@ -7,9 +7,8 @@ client = TestClient(app)
 
 
 def _clear_profile():
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute("DELETE FROM user_profile WHERE id = 1")
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute("DELETE FROM user_profile WHERE id = 1")
 
 
 def test_get_perfil_empty_shows_form():
@@ -34,10 +33,7 @@ def test_post_perfil_saves_and_get_reflects_it():
     )
     assert response.status_code == 200
 
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                "SELECT age, sex, activity_level, current_goal FROM user_profile WHERE id = 1"
-            )
-            row = cur.fetchone()
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute("SELECT age, sex, activity_level, current_goal FROM user_profile WHERE id = 1")
+        row = cur.fetchone()
     assert row == (23, "M", "moderado", "maintenance")

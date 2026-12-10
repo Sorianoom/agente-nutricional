@@ -37,11 +37,8 @@ def test_extract_body_metrics_parses_structured_output(tmp_path, monkeypatch):
 
 
 def test_save_body_metrics_inserts_row():
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                "DELETE FROM body_metrics WHERE source_pdf_filename = 'test_analitica.pdf'"
-            )
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute("DELETE FROM body_metrics WHERE source_pdf_filename = 'test_analitica.pdf'")
 
     data = {
         "measured_on": "2026-01-01",
@@ -52,10 +49,7 @@ def test_save_body_metrics_inserts_row():
 
     body_metrics_id = save_body_metrics("test_analitica.pdf", data)
 
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                "SELECT weight_kg FROM body_metrics WHERE id = %s", (body_metrics_id,)
-            )
-            row = cur.fetchone()
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute("SELECT weight_kg FROM body_metrics WHERE id = %s", (body_metrics_id,))
+        row = cur.fetchone()
     assert float(row[0]) == 80.5

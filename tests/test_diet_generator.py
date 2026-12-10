@@ -61,18 +61,51 @@ GOOD_PROPOSAL = {
 }
 
 FAKE_MATCHES = {
-    "avena integral": {"id": 1, "name": "Avena integral", "kcal_100g": 350, "protein_100g": 13, "carbs_100g": 60, "fat_100g": 7},
-    "pechuga de pollo": {"id": 2, "name": "Pechuga de pollo", "kcal_100g": 110, "protein_100g": 23, "carbs_100g": 0, "fat_100g": 2},
-    "yogur proteico": {"id": 3, "name": "Yogur proteico", "kcal_100g": 90, "protein_100g": 10, "carbs_100g": 8, "fat_100g": 2},
-    "salmon": {"id": 4, "name": "Salmon", "kcal_100g": 200, "protein_100g": 20, "carbs_100g": 0, "fat_100g": 13},
+    "avena integral": {
+        "id": 1,
+        "name": "Avena integral",
+        "kcal_100g": 350,
+        "protein_100g": 13,
+        "carbs_100g": 60,
+        "fat_100g": 7,
+    },
+    "pechuga de pollo": {
+        "id": 2,
+        "name": "Pechuga de pollo",
+        "kcal_100g": 110,
+        "protein_100g": 23,
+        "carbs_100g": 0,
+        "fat_100g": 2,
+    },
+    "yogur proteico": {
+        "id": 3,
+        "name": "Yogur proteico",
+        "kcal_100g": 90,
+        "protein_100g": 10,
+        "carbs_100g": 8,
+        "fat_100g": 2,
+    },
+    "salmon": {
+        "id": 4,
+        "name": "Salmon",
+        "kcal_100g": 200,
+        "protein_100g": 20,
+        "carbs_100g": 0,
+        "fat_100g": 13,
+    },
 }
 
 
 def _fake_result(structured_output):
     return ResultMessage(
-        subtype="success", duration_ms=100, duration_api_ms=90, is_error=False,
-        num_turns=1, session_id="test-session",
-        structured_output=structured_output, result=json.dumps(structured_output),
+        subtype="success",
+        duration_ms=100,
+        duration_api_ms=90,
+        is_error=False,
+        num_turns=1,
+        session_id="test-session",
+        structured_output=structured_output,
+        result=json.dumps(structured_output),
     )
 
 

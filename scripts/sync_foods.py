@@ -26,14 +26,14 @@ def fetch_all_products() -> list[dict]:
                 )
                 response.raise_for_status()
                 break
-            except requests.RequestException:
+            except requests.RequestException as error:
                 if attempt == MAX_RETRIES - 1:
                     raise RuntimeError(
                         "No se pudo contactar con mercaapi.sgn.space tras "
                         f"{MAX_RETRIES} intentos. Revisa manualmente el dump "
                         "de https://github.com/datania/mercadona-catalog "
                         "como alternativa."
-                    )
+                    ) from error
                 time.sleep(2**attempt)
         page = response.json()
         if not page:
@@ -64,10 +64,9 @@ def upsert_foods(products: list[dict]) -> int:
             )
         )
 
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.executemany(
-                """
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.executemany(
+            """
                 INSERT INTO foods (
                     mercadona_product_id, name, category,
                     kcal_100g, protein_100g, carbs_100g, fat_100g, fiber_100g
@@ -83,8 +82,8 @@ def upsert_foods(products: list[dict]) -> int:
                     fiber_100g = EXCLUDED.fiber_100g,
                     synced_at = now()
                 """,
-                rows,
-            )
+            rows,
+        )
     return len(rows)
 
 

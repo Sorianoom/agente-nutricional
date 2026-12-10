@@ -32,6 +32,5 @@ def find_matching_food_with_cursor(cur, name: str) -> dict | None:
 def find_matching_food(name: str) -> dict | None:
     from app.db import get_connection
 
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            return find_matching_food_with_cursor(cur, name)
+    with get_connection() as conn, conn.cursor() as cur:
+        return find_matching_food_with_cursor(cur, name)

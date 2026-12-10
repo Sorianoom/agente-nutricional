@@ -51,9 +51,7 @@ def extract_body_metrics(pdf_path: Path) -> dict:
         async for message in query(prompt=prompt, options=options):
             if isinstance(message, ResultMessage):
                 if message.is_error or message.structured_output is None:
-                    raise RuntimeError(
-                        f"Extraccion fallida para {pdf_path}: {message.result}"
-                    )
+                    raise RuntimeError(f"Extraccion fallida para {pdf_path}: {message.result}")
                 return message.structured_output
         raise RuntimeError(f"Sin respuesta del agente para {pdf_path}")
 
@@ -61,24 +59,23 @@ def extract_body_metrics(pdf_path: Path) -> dict:
 
 
 def save_body_metrics(pdf_filename: str, data: dict) -> int:
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
                 INSERT INTO body_metrics
                     (source_pdf_filename, measured_on, weight_kg, body_fat_pct, muscle_mass_kg)
                 VALUES (%s, %s, %s, %s, %s)
                 RETURNING id
                 """,
-                (
-                    pdf_filename,
-                    data["measured_on"],
-                    data["weight_kg"],
-                    data["body_fat_pct"],
-                    data["muscle_mass_kg"],
-                ),
-            )
-            body_metrics_id = cur.fetchone()[0]
+            (
+                pdf_filename,
+                data["measured_on"],
+                data["weight_kg"],
+                data["body_fat_pct"],
+                data["muscle_mass_kg"],
+            ),
+        )
+        body_metrics_id = cur.fetchone()[0]
     return body_metrics_id
 
 

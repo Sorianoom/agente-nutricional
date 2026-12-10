@@ -7,12 +7,10 @@ client = TestClient(app)
 
 
 def test_post_medidas_inserts_manual_row():
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                "DELETE FROM body_metrics WHERE measured_on = '2026-07-20' "
-                "AND source_pdf_filename = 'manual'"
-            )
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            "DELETE FROM body_metrics WHERE measured_on = '2026-07-20' AND source_pdf_filename = 'manual'"
+        )
 
     response = client.post(
         "/medidas",
@@ -26,13 +24,12 @@ def test_post_medidas_inserts_manual_row():
     )
     assert response.status_code == 200
 
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                "SELECT weight_kg, body_fat_pct, muscle_mass_kg, source_pdf_filename "
-                "FROM body_metrics WHERE measured_on = '2026-07-20' AND source_pdf_filename = 'manual'"
-            )
-            row = cur.fetchone()
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            "SELECT weight_kg, body_fat_pct, muscle_mass_kg, source_pdf_filename "
+            "FROM body_metrics WHERE measured_on = '2026-07-20' AND source_pdf_filename = 'manual'"
+        )
+        row = cur.fetchone()
     assert row is not None
     assert float(row[0]) == 78.5
     assert float(row[1]) == 15.2

@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: nutricion
+          POSTGRES_USER: nutricion
+          POSTGRES_PASSWORD: nutricion
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U nutricion" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      # The Agent SDK is mocked in every test: CI never calls Claude.
+      - run: uv run pytest -q

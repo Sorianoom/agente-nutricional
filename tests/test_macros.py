@@ -38,7 +38,10 @@ def test_compute_real_tdee_averages_multiple_segments():
 
 
 def test_compute_real_tdee_returns_none_with_fewer_than_two_measurements():
-    assert compute_real_tdee([{"measured_on": date(2026, 1, 1), "weight_kg": 80.0, "body_fat_pct": 20.0}], []) is None
+    assert (
+        compute_real_tdee([{"measured_on": date(2026, 1, 1), "weight_kg": 80.0, "body_fat_pct": 20.0}], [])
+        is None
+    )
 
 
 def test_compute_real_tdee_skips_segments_without_diet_data():

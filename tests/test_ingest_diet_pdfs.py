@@ -43,15 +43,12 @@ def test_extract_diet_parses_structured_output(tmp_path, monkeypatch):
 
 
 def test_save_diet_inserts_version_and_meals():
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                "DELETE FROM diet_meals WHERE diet_version_id IN "
-                "(SELECT id FROM diet_versions WHERE source_pdf_filename = 'test_dieta.pdf')"
-            )
-            cur.execute(
-                "DELETE FROM diet_versions WHERE source_pdf_filename = 'test_dieta.pdf'"
-            )
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            "DELETE FROM diet_meals WHERE diet_version_id IN "
+            "(SELECT id FROM diet_versions WHERE source_pdf_filename = 'test_dieta.pdf')"
+        )
+        cur.execute("DELETE FROM diet_versions WHERE source_pdf_filename = 'test_dieta.pdf'")
 
     data = {
         "valid_from": "2026-01-01",
@@ -68,11 +65,10 @@ def test_save_diet_inserts_version_and_meals():
 
     diet_version_id = save_diet("test_dieta.pdf", data)
 
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                "SELECT count(*) FROM diet_meals WHERE diet_version_id = %s",
-                (diet_version_id,),
-            )
-            count = cur.fetchone()[0]
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            "SELECT count(*) FROM diet_meals WHERE diet_version_id = %s",
+            (diet_version_id,),
+        )
+        count = cur.fetchone()[0]
     assert count == 1

@@ -29,6 +29,7 @@ MEAL_PROPOSAL_SCHEMA = {
     "additionalProperties": False,
 }
 
+
 def _build_day_schema(meal_names: tuple) -> dict:
     return {
         "type": "object",
@@ -108,7 +109,11 @@ def _call_agent_for_day(
         output_format={"type": "json_schema", "schema": _build_day_schema(meal_names)},
     )
     hints_lines = [f"- {meal}: {hint}" for meal, hint in hints.items() if hint]
-    hints_text = ("Directrices por comida (orientacion suave, no exacta):\n" + "\n".join(hints_lines) + "\n") if hints_lines else ""
+    hints_text = (
+        ("Directrices por comida (orientacion suave, no exacta):\n" + "\n".join(hints_lines) + "\n")
+        if hints_lines
+        else ""
+    )
     prompt = (
         f"Objetivo para estas comidas: {json.dumps(target, ensure_ascii=False)}\n"
         f"Objetivo del usuario: {goal}\n"
@@ -165,7 +170,9 @@ def generate_day(target: dict, goal: str, hints: dict, meal_names: tuple = MEAL_
     return {"meals": meals, "totals": totals, "within_tolerance": False, "attempts": MAX_ATTEMPTS}
 
 
-def _call_agent_for_meal(meal_name: str, budget: dict, goal: str, hint: str, previous_attempt_note: str) -> dict:
+def _call_agent_for_meal(
+    meal_name: str, budget: dict, goal: str, hint: str, previous_attempt_note: str
+) -> dict:
     AGENT_CWD.mkdir(parents=True, exist_ok=True)
     options = ClaudeAgentOptions(
         system_prompt=(

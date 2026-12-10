@@ -3,21 +3,20 @@ from app.food_matching import find_matching_food
 
 
 def test_find_matching_food_returns_nutritional_data_above_threshold():
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            # Limpia primero los diet_meals que referencian este alimento
-            cur.execute(
-                "DELETE FROM diet_meals WHERE matched_food_id = "
-                "(SELECT id FROM foods WHERE mercadona_product_id = 'test-avena-fm')"
-            )
-            cur.execute("DELETE FROM foods WHERE mercadona_product_id = 'test-avena-fm'")
-            cur.execute(
-                """
+    with get_connection() as conn, conn.cursor() as cur:
+        # Limpia primero los diet_meals que referencian este alimento
+        cur.execute(
+            "DELETE FROM diet_meals WHERE matched_food_id = "
+            "(SELECT id FROM foods WHERE mercadona_product_id = 'test-avena-fm')"
+        )
+        cur.execute("DELETE FROM foods WHERE mercadona_product_id = 'test-avena-fm'")
+        cur.execute(
+            """
                 INSERT INTO foods
                     (mercadona_product_id, name, category, kcal_100g, protein_100g, carbs_100g, fat_100g)
                 VALUES ('test-avena-fm', 'Avena integral', 'Cereales', 350, 13, 60, 7)
                 """
-            )
+        )
 
     match = find_matching_food("avena integral")
     assert match is not None

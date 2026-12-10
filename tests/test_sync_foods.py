@@ -37,18 +37,14 @@ def test_fetch_all_products_paginates_until_empty(mock_get):
 
 
 def test_upsert_foods_inserts_and_updates_row():
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute("DELETE FROM foods WHERE mercadona_product_id = 'test-99999'")
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute("DELETE FROM foods WHERE mercadona_product_id = 'test-99999'")
 
     count = upsert_foods([FAKE_PRODUCT])
     assert count == 1
 
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                "SELECT name, kcal_100g FROM foods WHERE mercadona_product_id = 'test-99999'"
-            )
-            row = cur.fetchone()
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute("SELECT name, kcal_100g FROM foods WHERE mercadona_product_id = 'test-99999'")
+        row = cur.fetchone()
     assert row[0] == "Producto de prueba"
     assert float(row[1]) == 100.0

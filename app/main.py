@@ -1,4 +1,5 @@
 import json
+from contextlib import asynccontextmanager
 from datetime import date
 
 import anyio
@@ -25,8 +26,16 @@ from app.diet_generator import (
 )
 from app.food_matching import find_matching_food
 from app.macros import compute_real_tdee, mifflin_st_jeor, split_macros
+from app.migrate import migrate
 
-app = FastAPI()
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    await anyio.to_thread.run_sync(migrate)
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
 templates = Jinja2Templates(directory="app/templates")
 
 ACTIVITY_LEVELS = ["sedentario", "ligero", "moderado", "intenso"]
@@ -34,13 +43,9 @@ GOALS = ["deficit", "maintenance", "surplus"]
 
 
 def get_user_profile() -> dict | None:
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                "SELECT age, sex, height_cm, activity_level, current_goal "
-                "FROM user_profile WHERE id = 1"
-            )
-            row = cur.fetchone()
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute("SELECT age, sex, height_cm, activity_level, current_goal FROM user_profile WHERE id = 1")
+        row = cur.fetchone()
     if row is None:
         return None
     return {
@@ -52,13 +57,10 @@ def get_user_profile() -> dict | None:
     }
 
 
-def save_user_profile(
-    age: int, sex: str, height_cm: float, activity_level: str, current_goal: str
-) -> None:
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
+def save_user_profile(age: int, sex: str, height_cm: float, activity_level: str, current_goal: str) -> None:
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
                 INSERT INTO user_profile (id, age, sex, height_cm, activity_level, current_goal, updated_at)
                 VALUES (1, %s, %s, %s, %s, %s, now())
                 ON CONFLICT (id) DO UPDATE SET
@@ -69,8 +71,8 @@ def save_user_profile(
                     current_goal = EXCLUDED.current_goal,
                     updated_at = now()
                 """,
-                (age, sex, height_cm, activity_level, current_goal),
-            )
+            (age, sex, height_cm, activity_level, current_goal),
+        )
 
 
 @app.get("/health")
@@ -79,13 +81,9 @@ def health():
 
 
 def get_body_metrics_series() -> list[dict]:
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                "SELECT measured_on, weight_kg, body_fat_pct "
-                "FROM body_metrics ORDER BY measured_on"
-            )
-            rows = cur.fetchall()
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute("SELECT measured_on, weight_kg, body_fat_pct FROM body_metrics ORDER BY measured_on")
+        rows = cur.fetchall()
     return [
         {
             "date": row[0].isoformat(),
@@ -97,10 +95,9 @@ def get_body_metrics_series() -> list[dict]:
 
 
 def get_diet_macros_series() -> list[dict]:
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
                 SELECT
                     dv.valid_from,
                     COALESCE(SUM(dm.quantity_grams / 100.0 * f.kcal_100g), 0),
@@ -113,8 +110,8 @@ def get_diet_macros_series() -> list[dict]:
                 GROUP BY dv.id, dv.valid_from
                 ORDER BY dv.valid_from
                 """
-            )
-            rows = cur.fetchall()
+        )
+        rows = cur.fetchall()
     return [
         {
             "valid_from": row[0].isoformat(),
@@ -157,26 +154,23 @@ def perfil_save(
 def save_manual_body_metric(
     measured_on: str, weight_kg: float, body_fat_pct: float, muscle_mass_kg: float
 ) -> int:
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
                 INSERT INTO body_metrics
                     (source_pdf_filename, measured_on, weight_kg, body_fat_pct, muscle_mass_kg)
                 VALUES ('manual', %s, %s, %s, %s)
                 RETURNING id
                 """,
-                (measured_on, weight_kg, body_fat_pct, muscle_mass_kg),
-            )
-            return cur.fetchone()[0]
+            (measured_on, weight_kg, body_fat_pct, muscle_mass_kg),
+        )
+        return cur.fetchone()[0]
 
 
 @app.get("/medidas")
 def medidas_form(request: Request):
     template = templates.get_template("medidas.html")
-    return HTMLResponse(
-        template.render({"request": request, "medidas": get_body_metrics_series()})
-    )
+    return HTMLResponse(template.render({"request": request, "medidas": get_body_metrics_series()}))
 
 
 @app.post("/medidas")
@@ -191,25 +185,22 @@ def medidas_save(
 
 
 def get_body_metrics_for_tdee() -> list[dict]:
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                "SELECT measured_on, weight_kg, body_fat_pct FROM body_metrics "
-                "WHERE weight_kg IS NOT NULL AND body_fat_pct IS NOT NULL "
-                "ORDER BY measured_on"
-            )
-            rows = cur.fetchall()
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            "SELECT measured_on, weight_kg, body_fat_pct FROM body_metrics "
+            "WHERE weight_kg IS NOT NULL AND body_fat_pct IS NOT NULL "
+            "ORDER BY measured_on"
+        )
+        rows = cur.fetchall()
     return [
-        {"measured_on": row[0], "weight_kg": float(row[1]), "body_fat_pct": float(row[2])}
-        for row in rows
+        {"measured_on": row[0], "weight_kg": float(row[1]), "body_fat_pct": float(row[2])} for row in rows
     ]
 
 
 def get_diet_versions_daily_kcal() -> list[dict]:
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
                 SELECT
                     dv.valid_from,
                     dv.valid_to,
@@ -221,25 +212,21 @@ def get_diet_versions_daily_kcal() -> list[dict]:
                 GROUP BY dv.id, dv.valid_from, dv.valid_to
                 ORDER BY dv.valid_from
                 """
-            )
-            rows = cur.fetchall()
-    return [
-        {"valid_from": row[0], "valid_to": row[1], "daily_kcal": float(row[2] or 0)}
-        for row in rows
-    ]
+        )
+        rows = cur.fetchall()
+    return [{"valid_from": row[0], "valid_to": row[1], "daily_kcal": float(row[2] or 0)} for row in rows]
 
 
 def get_latest_agent_macro_target() -> dict | None:
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
                 SELECT goal, kcal, protein_g, carbs_g, fat_g, explanation, computed_at
                 FROM macro_targets WHERE method = 'agent'
                 ORDER BY computed_at DESC LIMIT 1
                 """
-            )
-            row = cur.fetchone()
+        )
+        row = cur.fetchone()
     if row is None:
         return None
     return {
@@ -280,9 +267,7 @@ def macros_page(request: Request):
     profile = get_user_profile()
     template = templates.get_template("macros.html")
     if profile is None:
-        return HTMLResponse(
-            template.render({"request": request, "profile": None})
-        )
+        return HTMLResponse(template.render({"request": request, "profile": None}))
     try:
         formula_result = apply_pending_compensation(compute_formula_macro_target(profile))
     except ValueError:
@@ -304,22 +289,21 @@ def macros_page(request: Request):
 
 
 def save_agent_macro_target(goal: str, result: dict) -> None:
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
                 INSERT INTO macro_targets (method, goal, kcal, protein_g, carbs_g, fat_g, explanation)
                 VALUES ('agent', %s, %s, %s, %s, %s, %s)
                 """,
-                (
-                    goal,
-                    result["kcal"],
-                    result["protein_g"],
-                    result["carbs_g"],
-                    result["fat_g"],
-                    result["explanation"],
-                ),
-            )
+            (
+                goal,
+                result["kcal"],
+                result["protein_g"],
+                result["carbs_g"],
+                result["fat_g"],
+                result["explanation"],
+            ),
+        )
 
 
 @app.post("/macros/recalcular-ia")
@@ -344,9 +328,7 @@ def macros_recalcular_ia(request: Request):
     save_agent_macro_target(profile["current_goal"], result)
 
     template = templates.get_template("_agent_result.html")
-    return HTMLResponse(
-        template.render({"request": request, "agent": get_latest_agent_macro_target()})
-    )
+    return HTMLResponse(template.render({"request": request, "agent": get_latest_agent_macro_target()}))
 
 
 def _current_macro_target(method: str, profile: dict) -> tuple[dict, str] | None:
@@ -435,7 +417,9 @@ def _meal_from_form_fields(form: dict, meal_name: str) -> dict:
         "meal_name": meal_name,
         "food_item": form[f"meal_{meal_name}_food_item"],
         "quantity_grams": float(form[f"meal_{meal_name}_quantity_grams"]),
-        "matched_food_id": int(form[f"meal_{meal_name}_matched_food_id"]) if form[f"meal_{meal_name}_matched_food_id"] else None,
+        "matched_food_id": int(form[f"meal_{meal_name}_matched_food_id"])
+        if form[f"meal_{meal_name}_matched_food_id"]
+        else None,
         "verified": bool(form[f"meal_{meal_name}_matched_food_id"]),
         "kcal": float(form[f"meal_{meal_name}_kcal"]),
         "protein_g": float(form[f"meal_{meal_name}_protein_g"]),
@@ -482,41 +466,38 @@ async def generar_dieta_comida(request: Request):
 
     meal_card = templates.get_template("_meal_card.html").render({"meal": new_meal})
     guardar_section = templates.get_template("_guardar_section.html").render({"day": day})
-    return HTMLResponse(
-        meal_card + f'<div id="guardar-section" hx-swap-oob="true">{guardar_section}</div>'
-    )
+    return HTMLResponse(meal_card + f'<div id="guardar-section" hx-swap-oob="true">{guardar_section}</div>')
 
 
 def save_generated_day(meals: list) -> int:
     today = date.today().isoformat()
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
                 INSERT INTO diet_versions (source_pdf_filename, valid_from, valid_to)
                 VALUES ('generado', %s, %s)
                 RETURNING id
                 """,
-                (today, today),
-            )
-            diet_version_id = cur.fetchone()[0]
-            cur.executemany(
-                """
+            (today, today),
+        )
+        diet_version_id = cur.fetchone()[0]
+        cur.executemany(
+            """
                 INSERT INTO diet_meals
                     (diet_version_id, day_label, meal_name, food_item, quantity_grams, matched_food_id)
                 VALUES (%s, 'dia', %s, %s, %s, %s)
                 """,
-                [
-                    (
-                        diet_version_id,
-                        meal["meal_name"],
-                        meal["food_item"],
-                        meal["quantity_grams"],
-                        meal["matched_food_id"],
-                    )
-                    for meal in meals
-                ],
-            )
+            [
+                (
+                    diet_version_id,
+                    meal["meal_name"],
+                    meal["food_item"],
+                    meal["quantity_grams"],
+                    meal["matched_food_id"],
+                )
+                for meal in meals
+            ],
+        )
     return diet_version_id
 
 
@@ -541,45 +522,42 @@ async def generar_dieta_guardar(request: Request):
 
 def get_or_create_today_diet_version() -> int:
     today = date.today().isoformat()
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                "SELECT id FROM diet_versions WHERE valid_from = %s AND valid_to = %s",
-                (today, today),
-            )
-            row = cur.fetchone()
-            if row is not None:
-                return row[0]
-            cur.execute(
-                "INSERT INTO diet_versions (source_pdf_filename, valid_from, valid_to) "
-                "VALUES ('manual', %s, %s) RETURNING id",
-                (today, today),
-            )
-            return cur.fetchone()[0]
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            "SELECT id FROM diet_versions WHERE valid_from = %s AND valid_to = %s",
+            (today, today),
+        )
+        row = cur.fetchone()
+        if row is not None:
+            return row[0]
+        cur.execute(
+            "INSERT INTO diet_versions (source_pdf_filename, valid_from, valid_to) "
+            "VALUES ('manual', %s, %s) RETURNING id",
+            (today, today),
+        )
+        return cur.fetchone()[0]
 
 
 def add_ad_hoc_meal(food_item: str, quantity_grams: float) -> None:
     diet_version_id = get_or_create_today_diet_version()
     match = find_matching_food(food_item)
     matched_food_id = match["id"] if match else None
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
                 INSERT INTO diet_meals
                     (diet_version_id, day_label, meal_name, food_item, quantity_grams, matched_food_id)
                 VALUES (%s, 'dia', 'extra', %s, %s, %s)
                 """,
-                (diet_version_id, food_item, quantity_grams, matched_food_id),
-            )
+            (diet_version_id, food_item, quantity_grams, matched_food_id),
+        )
 
 
 def get_today_totals() -> dict:
     today = date.today().isoformat()
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
                 SELECT
                     COALESCE(SUM(dm.quantity_grams / 100.0 * f.kcal_100g), 0),
                     COALESCE(SUM(dm.quantity_grams / 100.0 * f.protein_100g), 0),
@@ -591,9 +569,9 @@ def get_today_totals() -> dict:
                 WHERE dv.valid_from = %s AND dv.valid_to = %s
                 GROUP BY dv.id
                 """,
-                (today, today),
-            )
-            row = cur.fetchone()
+            (today, today),
+        )
+        row = cur.fetchone()
     if row is None:
         return {"kcal": 0.0, "protein_g": 0.0, "carbs_g": 0.0, "fat_g": 0.0}
     return {
@@ -607,9 +585,7 @@ def get_today_totals() -> dict:
 @app.get("/registrar-comida")
 def registrar_comida_form(request: Request):
     template = templates.get_template("registrar_comida.html")
-    return HTMLResponse(
-        template.render({"request": request, "today_totals": get_today_totals()})
-    )
+    return HTMLResponse(template.render({"request": request, "today_totals": get_today_totals()}))
 
 
 @app.post("/registrar-comida")
@@ -621,9 +597,7 @@ def registrar_comida_save(
     add_ad_hoc_meal(food_item, quantity_grams)
     template = templates.get_template("registrar_comida.html")
     return HTMLResponse(
-        template.render(
-            {"request": request, "today_totals": get_today_totals(), "saved": True}
-        )
+        template.render({"request": request, "today_totals": get_today_totals(), "saved": True})
     )
 
 
@@ -680,7 +654,9 @@ def antojo_fit(
         )
     macro_target, goal = target
 
-    craving_meal = _resolve_meal(craving_meal_name, {"food_item": craving_food_item, "quantity_grams": craving_quantity_grams})
+    craving_meal = _resolve_meal(
+        craving_meal_name, {"food_item": craving_food_item, "quantity_grams": craving_quantity_grams}
+    )
     budget = remaining_budget(macro_target, [craving_meal])
 
     if budget["kcal"] <= 0:
@@ -699,9 +675,7 @@ def antojo_fit(
     remaining_names = tuple(name for name in MEAL_NAMES if name != craving_meal_name)
     rest_of_day = generate_day(budget, goal, {}, meal_names=remaining_names)
 
-    all_meals = sorted(
-        [craving_meal] + rest_of_day["meals"], key=lambda m: MEAL_NAMES.index(m["meal_name"])
-    )
+    all_meals = sorted([craving_meal] + rest_of_day["meals"], key=lambda m: MEAL_NAMES.index(m["meal_name"]))
     totals = _day_totals(all_meals)
     result = {
         "meals": all_meals,
@@ -723,32 +697,25 @@ def antojo_fit(
 
 
 def get_most_recent_diet_version_meals() -> list[dict] | None:
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                "SELECT id FROM diet_versions ORDER BY valid_from DESC, id DESC LIMIT 1"
-            )
-            row = cur.fetchone()
-            if row is None:
-                return None
-            diet_version_id = row[0]
-            cur.execute(
-                "SELECT id, meal_name, food_item, quantity_grams FROM diet_meals "
-                "WHERE diet_version_id = %s ORDER BY id",
-                (diet_version_id,),
-            )
-            rows = cur.fetchall()
-    return [
-        {"id": r[0], "meal_name": r[1], "food_item": r[2], "quantity_grams": float(r[3])}
-        for r in rows
-    ]
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute("SELECT id FROM diet_versions ORDER BY valid_from DESC, id DESC LIMIT 1")
+        row = cur.fetchone()
+        if row is None:
+            return None
+        diet_version_id = row[0]
+        cur.execute(
+            "SELECT id, meal_name, food_item, quantity_grams FROM diet_meals "
+            "WHERE diet_version_id = %s ORDER BY id",
+            (diet_version_id,),
+        )
+        rows = cur.fetchall()
+    return [{"id": r[0], "meal_name": r[1], "food_item": r[2], "quantity_grams": float(r[3])} for r in rows]
 
 
 def get_diet_version_totals(diet_version_id: int) -> dict:
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
                 SELECT
                     COALESCE(SUM(dm.quantity_grams / 100.0 * f.kcal_100g), 0),
                     COALESCE(SUM(dm.quantity_grams / 100.0 * f.protein_100g), 0),
@@ -758,21 +725,21 @@ def get_diet_version_totals(diet_version_id: int) -> dict:
                 LEFT JOIN foods f ON f.id = dm.matched_food_id
                 WHERE dm.diet_version_id = %s
                 """,
-                (diet_version_id,),
-            )
-            row = cur.fetchone()
+            (diet_version_id,),
+        )
+        row = cur.fetchone()
     return {
-        "kcal": float(row[0]), "protein_g": float(row[1]),
-        "carbs_g": float(row[2]), "fat_g": float(row[3]),
+        "kcal": float(row[0]),
+        "protein_g": float(row[1]),
+        "carbs_g": float(row[2]),
+        "fat_g": float(row[3]),
     }
 
 
 @app.get("/corregir")
 def corregir_form(request: Request):
     template = templates.get_template("corregir.html")
-    return HTMLResponse(
-        template.render({"request": request, "meals": get_most_recent_diet_version_meals()})
-    )
+    return HTMLResponse(template.render({"request": request, "meals": get_most_recent_diet_version_meals()}))
 
 
 @app.post("/corregir/{meal_id}")
@@ -784,14 +751,13 @@ def corregir_meal(
 ):
     match = find_matching_food(food_item)
     matched_food_id = match["id"] if match else None
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                "UPDATE diet_meals SET food_item = %s, quantity_grams = %s, matched_food_id = %s "
-                "WHERE id = %s RETURNING diet_version_id",
-                (food_item, quantity_grams, matched_food_id, meal_id),
-            )
-            diet_version_id = cur.fetchone()[0]
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            "UPDATE diet_meals SET food_item = %s, quantity_grams = %s, matched_food_id = %s "
+            "WHERE id = %s RETURNING diet_version_id",
+            (food_item, quantity_grams, matched_food_id, meal_id),
+        )
+        diet_version_id = cur.fetchone()[0]
 
     profile = get_user_profile()
     target = _current_macro_target("formula", profile) if profile is not None else None
@@ -800,9 +766,7 @@ def corregir_meal(
         replace_or_clear_after_correction(real_totals, target[0])
 
     template = templates.get_template("corregir.html")
-    return HTMLResponse(
-        template.render({"request": request, "meals": get_most_recent_diet_version_meals()})
-    )
+    return HTMLResponse(template.render({"request": request, "meals": get_most_recent_diet_version_meals()}))
 
 
 @app.get("/")
