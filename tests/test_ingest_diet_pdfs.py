@@ -72,3 +72,26 @@ def test_save_diet_inserts_version_and_meals():
         )
         count = cur.fetchone()[0]
     assert count == 1
+
+
+def test_main_skips_pdfs_already_ingested(tmp_path, monkeypatch, capsys):
+    (tmp_path / "vieja.pdf").write_bytes(b"%PDF-1.4")
+    (tmp_path / "nueva.pdf").write_bytes(b"%PDF-1.4")
+    save_diet("vieja.pdf", {"valid_from": "2026-01-01", "valid_to": None, "meals": []})
+
+    extracted = []
+
+    def fake_extract(pdf_path):
+        extracted.append(pdf_path.name)
+        return {"valid_from": "2026-02-01", "valid_to": None, "meals": []}
+
+    monkeypatch.setattr("scripts.ingest_diet_pdfs.extract_diet", fake_extract)
+    from scripts.ingest_diet_pdfs import main
+
+    main(tmp_path)
+    main(tmp_path)
+
+    assert extracted == ["nueva.pdf"]
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute("SELECT count(*) FROM diet_versions")
+        assert cur.fetchone()[0] == 2

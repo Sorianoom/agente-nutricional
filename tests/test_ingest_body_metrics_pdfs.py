@@ -53,3 +53,23 @@ def test_save_body_metrics_inserts_row():
         cur.execute("SELECT weight_kg FROM body_metrics WHERE id = %s", (body_metrics_id,))
         row = cur.fetchone()
     assert float(row[0]) == 80.5
+
+
+def test_main_skips_pdfs_already_ingested(tmp_path, monkeypatch):
+    from scripts.ingest_body_metrics_pdfs import main, save_body_metrics
+
+    (tmp_path / "vieja.pdf").write_bytes(b"%PDF-1.4")
+    (tmp_path / "nueva.pdf").write_bytes(b"%PDF-1.4")
+    metrics = {"measured_on": "2026-01-01", "weight_kg": 80, "body_fat_pct": None, "muscle_mass_kg": None}
+    save_body_metrics("vieja.pdf", metrics)
+
+    extracted = []
+
+    def fake_extract(pdf_path):
+        extracted.append(pdf_path.name)
+        return metrics
+
+    monkeypatch.setattr("scripts.ingest_body_metrics_pdfs.extract_body_metrics", fake_extract)
+    main(tmp_path)
+    main(tmp_path)
+    assert extracted == ["nueva.pdf"]

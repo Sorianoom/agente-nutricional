@@ -107,11 +107,25 @@ def save_diet(pdf_filename: str, data: dict) -> int:
     return diet_version_id
 
 
-if __name__ == "__main__":
-    for pdf_path in sorted(PDF_DIR.glob("*.pdf")):
+def already_ingested() -> set[str]:
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute("SELECT DISTINCT source_pdf_filename FROM diet_versions")
+        return {row[0] for row in cur.fetchall()}
+
+
+def main(pdf_dir: Path = PDF_DIR) -> None:
+    done = already_ingested()
+    for pdf_path in sorted(pdf_dir.glob("*.pdf")):
+        if pdf_path.name in done:
+            print(f"{pdf_path.name}: ya importado, se salta")
+            continue
         try:
-            diet_data = extract_diet(pdf_path)
-            version_id = save_diet(pdf_path.name, diet_data)
-            print(f"{pdf_path.name}: version {version_id}, {len(diet_data['meals'])} comidas")
+            data = extract_diet(pdf_path)
+            saved = save_diet(pdf_path.name, data)
+            print(f"{pdf_path.name}: version {saved}, {len(data['meals'])} comidas")
         except Exception as exc:  # noqa: BLE001
             print(f"ERROR procesando {pdf_path.name}: {exc}")
+
+
+if __name__ == "__main__":
+    main()

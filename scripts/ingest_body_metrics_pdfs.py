@@ -79,11 +79,25 @@ def save_body_metrics(pdf_filename: str, data: dict) -> int:
     return body_metrics_id
 
 
-if __name__ == "__main__":
-    for pdf_path in sorted(PDF_DIR.glob("*.pdf")):
+def already_ingested() -> set[str]:
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute("SELECT DISTINCT source_pdf_filename FROM body_metrics")
+        return {row[0] for row in cur.fetchall()}
+
+
+def main(pdf_dir: Path = PDF_DIR) -> None:
+    done = already_ingested()
+    for pdf_path in sorted(pdf_dir.glob("*.pdf")):
+        if pdf_path.name in done:
+            print(f"{pdf_path.name}: ya importado, se salta")
+            continue
         try:
-            metrics_data = extract_body_metrics(pdf_path)
-            metrics_id = save_body_metrics(pdf_path.name, metrics_data)
-            print(f"{pdf_path.name}: body_metrics {metrics_id}")
+            data = extract_body_metrics(pdf_path)
+            saved = save_body_metrics(pdf_path.name, data)
+            print(f"{pdf_path.name}: body_metrics {saved}")
         except Exception as exc:  # noqa: BLE001
             print(f"ERROR procesando {pdf_path.name}: {exc}")
+
+
+if __name__ == "__main__":
+    main()
