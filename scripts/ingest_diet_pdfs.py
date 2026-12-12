@@ -1,9 +1,11 @@
+import re
 import sys
 import tempfile
 from pathlib import Path
 
 import anyio
 from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, query
+from pypdf import PdfReader
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from app.db import get_connection  # noqa: E402
@@ -44,25 +46,35 @@ DIET_SCHEMA = {
 }
 
 
+def pdf_text(pdf_path: Path) -> str:
+    # Se pasa el texto y no el PDF: con Read el agente recibe tambien las
+    # imagenes, el mensaje supera 1 MB y el SDK lo rechaza. Ademas gasta menos.
+    reader = PdfReader(pdf_path)
+    pages = (page.extract_text(extraction_mode="layout") for page in reader.pages)
+    return "\n".join(re.sub(r"[ \t]{2,}", "  ", re.sub(r"\n\s*\n+", "\n", page)) for page in pages)
+
+
 def extract_diet(pdf_path: Path) -> dict:
     AGENT_CWD.mkdir(parents=True, exist_ok=True)
     options = ClaudeAgentOptions(
         system_prompt=(
-            "Eres un extractor de datos. Lee el PDF en la ruta indicada con "
-            "la herramienta Read y devuelve solo los datos pedidos segun el "
-            "schema."
+            "Eres un extractor de datos de planes dieteticos. Devuelve solo los "
+            "datos pedidos segun el schema, sin inventar nada."
         ),
-        max_turns=5,
+        max_turns=3,
         cwd=str(AGENT_CWD),
         setting_sources=[],
-        allowed_tools=["Read"],
+        tools=[],
         output_format={"type": "json_schema", "schema": DIET_SCHEMA},
     )
     prompt = (
-        f"Lee el PDF en '{pdf_path}' y extrae todas las comidas con su "
-        "cantidad en gramos, agrupadas por dia, y el rango de fechas de "
-        "validez de la dieta. Si no se indica fecha de fin, deja valid_to "
-        "como null."
+        "Este es el texto de un plan dietetico semanal. Extrae cada INGREDIENTE "
+        "(no el nombre del plato) con sus gramos, para cada dia y comida. "
+        "day_label: 'Dia 1'..'Dia 7'. meal_name en minusculas: desayuno, "
+        "media manana, comida, merienda o cena. Omite especias sin cantidad "
+        "relevante solo si no traen gramos. valid_from es la fecha del plan "
+        "(YYYY-MM-DD); si no hay fecha de fin, valid_to es null.\n\n"
+        f'<plan archivo="{pdf_path.name}">\n{pdf_text(pdf_path)}\n</plan>'
     )
 
     async def _run() -> dict:

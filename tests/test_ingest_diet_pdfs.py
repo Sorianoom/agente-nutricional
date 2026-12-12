@@ -9,6 +9,7 @@ from scripts.ingest_diet_pdfs import extract_diet, save_diet
 def test_extract_diet_parses_structured_output(tmp_path, monkeypatch):
     fake_pdf = tmp_path / "fake.pdf"
     fake_pdf.write_bytes(b"%PDF-1.4 fake content")
+    monkeypatch.setattr("scripts.ingest_diet_pdfs.pdf_text", lambda path: "plan")
 
     expected = {
         "valid_from": "2026-01-01",

@@ -88,3 +88,23 @@ def test_match_unlinked_meals_leaves_low_similarity_unmatched():
         cur.execute("SELECT matched_food_id FROM diet_meals WHERE id = %s", (meal_id,))
         matched_food_id = cur.fetchone()[0]
     assert matched_food_id is None
+
+
+def test_alias_wins_over_text_similarity_and_relinks_meals():
+    from app.food_matching import find_matching_food
+    from scripts.food_alias import set_alias
+
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO foods (mercadona_product_id, name, kcal_100g) VALUES "
+            "('t-pan', 'Barra pan de aceite de oliva', 280), "
+            "('t-aceite', 'Aceite de oliva 0,4º Hacendado', 822) RETURNING id"
+        )
+        _pan_id, aceite_id = (row[0] for row in cur.fetchall())
+        meal_id = _make_diet_meal(cur, "Aceite de oliva", "alias.pdf")
+
+    assert set_alias("  Aceite de  OLIVA ", aceite_id) == 1
+    assert find_matching_food("Aceite de oliva")["id"] == aceite_id
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute("SELECT matched_food_id FROM diet_meals WHERE id = %s", (meal_id,))
+        assert cur.fetchone()[0] == aceite_id
