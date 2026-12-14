@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, NAV with context %}
+{% block title %}Más · Nutri{% endblock %}
+{% block content %}
+<h1>Más</h1>
+<div class="card list">
+  {% for n in NAV if not n.primary %}
+  <a href="{{ n.href }}">
+    <span class="list-icon">{{ icon(n.icon) }}</span>
+    <span class="list-text">{{ n.label }}<small>{{ n.hint }}</small></span>
+    <span class="chev">{{ icon("chev") }}</span>
+  </a>
+  {% endfor %}
+</div>
+
+<section id="apariencia" class="card only-standalone">
+  <h2>Apariencia</h2>
+  <p class="muted">Los mismos diseños que VBrain. Dentro de VBrain se usa el que tengas allí.</p>
+  <p class="muted" style="margin-bottom:0.5rem">Diseño</p>
+  <div class="swatches" id="themes"></div>
+  <p class="muted" style="margin:1rem 0 0.5rem">Color</p>
+  <div class="swatches accents" id="accents"></div>
+</section>
+<script>
+(() => {
+  const A = window.VB_APPEARANCE, N = window.NutriAppearance;
+  const render = () => {
+    const cur = N.current();
+    const btn = (x, kind) => `<button type="button" class="swatch" data-${kind}="${x.id}" aria-pressed="${cur[kind] === x.id}" title="${x.label}">` +
+      `<span style="background:${x.swatch}"></span>${kind === "theme" ? x.label : ""}</button>`;
+    document.getElementById("themes").innerHTML = A.themes.map((t) => btn(t, "theme")).join("");
+    document.getElementById("accents").innerHTML = A.accents.map((a) => btn(a, "accent")).join("");
+  };
+  document.getElementById("apariencia").addEventListener("click", (e) => {
+    const b = e.target.closest(".swatch");
+    if (!b) return;
+    const cur = N.current();
+    N.apply(b.dataset.theme ?? cur.theme, b.dataset.accent ?? cur.accent);
+    render();
+  });
+  render();
+})();
+</script>
+{% endblock %}

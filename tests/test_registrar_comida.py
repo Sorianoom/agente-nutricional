@@ -31,7 +31,7 @@ def _clear_compensation():
 def test_get_registrar_comida_shows_form():
     response = client.get("/registrar-comida")
     assert response.status_code == 200
-    assert "form" in response.text.lower()
+    assert "<form" in response.text
 
 
 def test_post_registrar_comida_adds_meal_to_todays_diet_version():

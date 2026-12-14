@@ -1,0 +1,33 @@
+{# Iconos en línea (trazos de lucide.dev, licencia ISC), para no depender de Node ni de una CDN. #}
+{% set ICONS = {
+  "hoy": '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+  "registrar": '<path d="M12 5v14M5 12h14"/>',
+  "nutri": '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
+  "evolucion": '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/>',
+  "mas": '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
+  "generar": '<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>',
+  "antojo": '<path d="M12 2a10 10 0 1 0 10 10 4 4 0 0 1-5-5 4 4 0 0 1-5-5"/><path d="M8.5 8.5v.01M16 15.5v.01M12 12v.01M11 17v.01M7 14v.01"/>',
+  "corregir": '<path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/><path d="m15 5 4 4"/>',
+  "macros": '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+  "medidas": '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+  "perfil": '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  "apariencia": '<circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.65-.75 1.65-1.69 0-.44-.18-.84-.44-1.13-.29-.29-.44-.65-.44-1.13a1.64 1.64 0 0 1 1.67-1.67h2c3.05 0 5.55-2.5 5.55-5.55C21.97 6.01 17.46 2 12 2z"/>',
+  "logo": '<path d="M12 6.53V3a1 1 0 0 1 1-1"/><path d="M18.24 21A15 15 0 0 0 22 11a6 6 0 0 0-10-4.47A6 6 0 0 0 2 11a15.1 15.1 0 0 0 3.76 10 3 3 0 0 0 3.65.65 5.5 5.5 0 0 1 5.18 0A3 3 0 0 0 18.24 21"/>',
+  "chev": '<path d="m9 18 6-6-6-6"/>',
+} %}
+{% macro icon(name) %}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">{{ ICONS[name] | safe }}</svg>{% endmacro %}
+
+{# Destinos de la app. primary: barra inferior del móvil; el resto va en «Más». #}
+{% set NAV = [
+  {"href": "/", "label": "Hoy", "icon": "hoy", "primary": true},
+  {"href": "/evolucion", "label": "Evolución", "icon": "evolucion", "primary": true},
+  {"href": "/registrar-comida", "label": "Registrar", "icon": "registrar", "primary": true, "main": true},
+  {"href": "/chat", "label": "Nutri", "icon": "nutri", "primary": true},
+  {"href": "/generar-dieta", "label": "Generar dieta", "icon": "generar", "hint": "Un día completo que cuadra tus macros"},
+  {"href": "/antojo", "label": "Antojo", "icon": "antojo", "hint": "Encaja un capricho en el resto del día"},
+  {"href": "/corregir", "label": "Corregir", "icon": "corregir", "hint": "Cambia lo que comiste el último día cerrado"},
+  {"href": "/macros", "label": "Macros objetivo", "icon": "macros", "hint": "Calorías y macros que te tocan"},
+  {"href": "/medidas", "label": "Medidas", "icon": "medidas", "hint": "Peso y grasa corporal"},
+  {"href": "/perfil", "label": "Perfil", "icon": "perfil", "hint": "Edad, altura, actividad y objetivo"},
+] %}
+{% macro is_active(path, href) %}{{ 'active' if (path == href or (href != '/' and path.startswith(href))) else '' }}{% endmacro %}

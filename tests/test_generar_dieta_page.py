@@ -31,7 +31,7 @@ def test_get_generar_dieta_shows_form():
     _seed_profile_and_metrics()
     response = client.get("/generar-dieta")
     assert response.status_code == 200
-    assert "form" in response.text.lower()
+    assert "<form" in response.text
 
 
 def test_post_generar_dieta_shows_generated_meals(monkeypatch):

@@ -40,4 +40,4 @@ def test_post_medidas_inserts_manual_row():
 def test_get_medidas_shows_form():
     response = client.get("/medidas")
     assert response.status_code == 200
-    assert "form" in response.text.lower()
+    assert "<form" in response.text

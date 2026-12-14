@@ -15,7 +15,7 @@ def test_get_perfil_empty_shows_form():
     _clear_profile()
     response = client.get("/perfil")
     assert response.status_code == 200
-    assert "form" in response.text.lower()
+    assert "<form" in response.text
 
 
 def test_post_perfil_saves_and_get_reflects_it():

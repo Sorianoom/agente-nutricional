@@ -5,6 +5,7 @@ from datetime import date
 import anyio
 from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from app.agent_macros import compute_agent_macro_target
@@ -36,6 +37,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+app.mount("/static", StaticFiles(directory="app/static"), name="static")
 templates = Jinja2Templates(directory="app/templates")
 
 ACTIVITY_LEVELS = ["sedentario", "ligero", "moderado", "intenso"]
@@ -769,7 +771,8 @@ def corregir_meal(
     return HTMLResponse(template.render({"request": request, "meals": get_most_recent_diet_version_meals()}))
 
 
-@app.get("/")
+@app.get("/")  # Fase C2: «/» pasa a ser la pantalla «Hoy»
+@app.get("/evolucion")
 def dashboard(request: Request):
     body_metrics_json = json.dumps(get_body_metrics_series())
     diet_macros_json = json.dumps(get_diet_macros_series())
@@ -780,6 +783,11 @@ def dashboard(request: Request):
     }
     template = templates.get_template("dashboard.html")
     return HTMLResponse(template.render(context))
+
+
+@app.get("/mas")
+def mas(request: Request):
+    return HTMLResponse(templates.get_template("mas.html").render({"request": request}))
 
 
 # Registered last: app.chat imports helpers from this module lazily.

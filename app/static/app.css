@@ -1,0 +1,195 @@
+/* Componentes de la app. Solo usan las variables de vb-theme.css (tokens de VBrain), nunca colores fijos,
+   para que un cambio de estética en VBrain llegue aquí con solo volver a sincronizar. */
+
+:root {
+  --series-1: var(--color-brand);
+  --series-2: var(--color-brand-2);
+  --series-3: var(--color-ok);
+  --radius: 20px;
+  --radius-sm: 12px;
+  --sidebar-w: 14rem;
+  color-scheme: dark;
+}
+html.light { color-scheme: light; }
+
+* { box-sizing: border-box; }
+html, body { min-height: 100%; }
+html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 15.5px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "cv11", "ss01";
+}
+h1, h2, h3 { margin: 0 0 0.5rem; text-wrap: balance; }
+h1 { font-size: 30px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.1; margin-bottom: 1.25rem; }
+h2 { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--color-mute); margin-bottom: 0.75rem; }
+h3 { font-size: 1rem; font-weight: 600; }
+a { color: var(--color-brand); }
+p { margin: 0 0 0.75rem; }
+svg.icon { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- Estructura: barra lateral (escritorio), cabecera y barra inferior (móvil) ---------- */
+.sidebar {
+  position: fixed; top: 12px; bottom: 12px; left: 12px; width: var(--sidebar-w);
+  border-radius: 24px; padding: 1rem; display: none; flex-direction: column; gap: 2px; z-index: 20;
+}
+.brand { display: flex; align-items: center; gap: 0.6rem; padding: 0.25rem 0.5rem 1.25rem; text-decoration: none; }
+.brand-logo {
+  width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; color: #fff;
+  background: linear-gradient(135deg, var(--color-brand), var(--color-brand-2));
+  box-shadow: 0 6px 16px -6px var(--color-brand);
+}
+.brand-logo svg.icon { width: 18px; height: 18px; }
+.brand .wordmark { font-size: 18px; }
+.nav-link {
+  display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 0.75rem; border-radius: var(--radius-sm);
+  color: var(--color-mute); text-decoration: none; font-size: 14px; border: 1px solid transparent;
+  transition: color .15s, background .15s;
+}
+.nav-link:hover { color: var(--color-ink); }
+.nav-link.active { background: var(--color-panel-2); color: var(--color-ink); border-color: var(--color-line); }
+.nav-sep { height: 1px; background: var(--color-line); margin: 0.6rem 0.5rem; }
+.sidebar-foot { margin-top: auto; }
+
+.topbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  padding: calc(env(safe-area-inset-top) + 0.75rem) 1rem 0.25rem;
+}
+.topbar .brand { padding: 0; }
+.icon-btn {
+  width: 40px; height: 40px; border-radius: 999px; display: grid; place-items: center; color: var(--color-ink);
+  text-decoration: none;
+}
+
+.tabbar {
+  position: fixed; left: 12px; right: 12px; bottom: max(env(safe-area-inset-bottom), 10px); z-index: 20;
+  display: grid; grid-template-columns: repeat(5, 1fr); align-items: center;
+  border-radius: 28px; padding: 6px 4px;
+}
+.tab {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  padding: 6px 0; color: var(--color-mute); text-decoration: none; font-size: 10.5px; font-weight: 500;
+  -webkit-user-select: none; user-select: none; transition: transform .1s;
+}
+.tab:active { transform: scale(0.95); }
+.tab.active { color: var(--color-brand); }
+.tab-main {
+  width: 52px; height: 52px; margin: -2px auto; border-radius: 999px; display: grid; place-items: center; color: #fff;
+  background: linear-gradient(135deg, var(--color-brand), var(--color-brand-2));
+  box-shadow: 0 10px 24px -8px var(--color-brand);
+}
+.tab-main svg.icon { width: 24px; height: 24px; }
+
+/* Dentro de VBrain (iframe): sin marca ni barras propias; una fila de pestañas arriba. */
+.subnav { display: none; gap: 0.5rem; overflow-x: auto; scrollbar-width: none; padding: 0.75rem 1rem 0.25rem; }
+.subnav::-webkit-scrollbar { display: none; }
+.subnav a {
+  flex: none; padding: 0.4rem 0.85rem; border-radius: 999px; font-size: 14px; text-decoration: none;
+  color: var(--color-mute); background: var(--color-panel-2); border: 1px solid var(--color-line);
+}
+.subnav a.active { color: #fff; background: linear-gradient(90deg, var(--color-brand), var(--color-brand-2)); border-color: transparent; }
+
+.page { max-width: 1040px; margin: 0 auto; padding: 1rem 1rem calc(7rem + env(safe-area-inset-bottom)); }
+
+@media (min-width: 1024px) {
+  .sidebar { display: flex; }
+  .topbar, .tabbar { display: none; }
+  .page { margin-left: calc(var(--sidebar-w) + 12px); margin-right: auto; padding: 2.5rem 2.5rem 3rem; max-width: 1100px; }
+  @media (min-width: 1400px) { .page { margin-left: auto; } }
+}
+html.embed .sidebar, html.embed .topbar, html.embed .tabbar { display: none; }
+html.embed .subnav { display: flex; }
+html.embed .page { margin: 0 auto; padding: 1rem 1rem 2rem; }
+@media (min-width: 1024px) { html.embed .page { padding: 1rem 1.5rem 2rem; } }
+html.embed .only-standalone { display: none !important; }
+
+/* ---------- Tarjetas y filas ---------- */
+.card {
+  background: var(--color-panel);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  border: 1px solid var(--color-line); border-top-color: var(--glass-edge); box-shadow: var(--glass-shadow);
+  border-radius: var(--radius); padding: 1.1rem 1.25rem; margin-bottom: 1rem;
+}
+.card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1rem; }
+.card-grid > .card { margin-bottom: 0; }
+.card-grid + .card, .card + .card-grid { margin-top: 1rem; }
+.hr-thin { border: none; border-top: 1px solid var(--color-line); margin: 0.75rem 0; }
+.macro-row { display: flex; justify-content: space-between; gap: 1rem; padding: 0.35rem 0; font-variant-numeric: tabular-nums; }
+.macro-row .label { color: var(--color-mute); }
+.macro-row .value { font-weight: 600; }
+
+/* Lista agrupada estilo iOS (página «Más») */
+.list { padding: 0; overflow: hidden; }
+.list a {
+  display: flex; align-items: center; gap: 0.85rem; padding: 0.85rem 1.1rem; color: var(--color-ink); text-decoration: none;
+  position: relative;
+}
+.list a + a::before { content: ""; position: absolute; top: 0; left: 3.4rem; right: 0; height: 1px; background: var(--color-line); }
+.list a:hover { background: var(--color-panel-2); }
+.list .list-icon {
+  width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; color: var(--color-brand);
+  background: color-mix(in oklab, var(--color-brand) 16%, transparent);
+}
+.list .list-icon svg.icon { width: 17px; height: 17px; }
+.list .list-text { flex: 1; }
+.list .list-text small { display: block; color: var(--color-mute); font-size: 13px; }
+.list .chev { color: var(--color-mute); }
+
+/* ---------- Formularios y botones ---------- */
+form { display: flex; flex-direction: column; gap: 1rem; max-width: 440px; }
+label { display: flex; flex-direction: column; gap: 0.35rem; font-size: 13px; color: var(--color-mute); }
+input, select, textarea {
+  font: inherit; font-size: 16px; color: var(--color-ink);
+  background: var(--color-panel-2); border: 1px solid var(--color-line); border-radius: var(--radius-sm);
+  padding: 0.6rem 0.8rem;
+}
+input::placeholder, textarea::placeholder { color: var(--color-mute); opacity: 0.8; }
+select option { background: var(--color-bg); color: var(--color-ink); }
+:is(input, select, textarea, button, a):focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
+button, .btn {
+  font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; width: fit-content;
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+  border: none; border-radius: var(--radius-sm); padding: 0.6rem 1.1rem; color: #fff; text-decoration: none;
+  background: linear-gradient(90deg, var(--color-brand), var(--color-brand-2));
+  box-shadow: 0 10px 24px -12px var(--color-brand);
+  transition: transform .1s, filter .15s;
+  touch-action: manipulation; -webkit-user-select: none; user-select: none;
+}
+button:hover, .btn:hover { filter: brightness(1.1); }
+button:active, .btn:active { transform: scale(0.97); }
+button:disabled, .btn:disabled { opacity: 0.5; cursor: default; filter: none; transform: none; }
+button.secondary, .btn.secondary {
+  background: var(--color-panel-2); color: var(--color-ink); border: 1px solid var(--color-line); box-shadow: none;
+}
+
+/* ---------- Tablas, insignias, avisos ---------- */
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 0.55rem 0.75rem; border-bottom: 1px solid var(--color-line); }
+th { color: var(--color-mute); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
+.badge { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.2rem 0.65rem; border-radius: 999px; font-size: 12.5px; font-weight: 600; }
+.badge.good { background: color-mix(in oklab, var(--color-ok) 16%, transparent); color: var(--color-ok); }
+.badge.bad { background: color-mix(in oklab, var(--color-bad) 16%, transparent); color: var(--color-bad); }
+.htmx-indicator { display: none; color: var(--color-mute); font-size: 13px; }
+.htmx-request .htmx-indicator, .htmx-request.htmx-indicator { display: inline; }
+.muted { color: var(--color-mute); }
+
+/* ---------- Apariencia (solo fuera de VBrain: dentro manda VBrain) ---------- */
+.swatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; max-width: 440px; }
+.swatches.accents { grid-template-columns: repeat(7, 1fr); }
+.swatch {
+  all: unset; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 0.35rem;
+  font-size: 12px; color: var(--color-mute); border-radius: 16px; padding: 4px; outline: 2px solid transparent; outline-offset: 2px;
+}
+.swatch span { display: block; width: 100%; height: 3.25rem; border-radius: 12px; border: 1px solid var(--color-line); }
+.swatches.accents .swatch span { height: 2.25rem; border-radius: 999px; aspect-ratio: 1; width: auto; }
+.swatch[aria-pressed="true"] { outline-color: var(--color-ink); color: var(--color-ink); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

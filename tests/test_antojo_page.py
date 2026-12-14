@@ -20,9 +20,10 @@ def _seed_profile():
 
 
 def test_get_antojo_shows_form():
+    _seed_profile()
     response = client.get("/antojo")
     assert response.status_code == 200
-    assert "form" in response.text.lower()
+    assert "<form" in response.text
 
 
 def test_post_antojo_fits_craving_and_generates_rest(monkeypatch):
