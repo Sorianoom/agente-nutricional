@@ -190,6 +190,71 @@ th { color: var(--color-mute); font-weight: 600; font-size: 12px; text-transform
 .swatches.accents .swatch span { height: 2.25rem; border-radius: 999px; aspect-ratio: 1; width: auto; }
 .swatch[aria-pressed="true"] { outline-color: var(--color-ink); color: var(--color-ink); }
 
+/* ---------- Pantalla «Hoy» ---------- */
+.hoy-head p { margin: 0; }
+.hoy-date { margin: 0.1rem 0 0.25rem; font-size: 32px; }
+.hoy-sub { margin-bottom: 1rem; }
+.ink { color: var(--color-ink); } .bad { color: var(--color-bad); } .warn { color: var(--color-warn); }
+.small { font-size: 13px; }
+.toast { margin: -0.25rem 0 0.75rem; }
+
+.hero { display: flex; align-items: center; justify-content: space-around; gap: 1rem; flex-wrap: wrap; padding: 1.25rem; }
+.macro-rings { display: flex; gap: 1rem; flex-wrap: wrap; justify-content: center; }
+.ring { position: relative; width: var(--size); display: flex; flex-direction: column; align-items: center; gap: 0.4rem; }
+.ring svg { width: var(--size); height: var(--size); transform: rotate(-90deg); overflow: visible; }
+.ring circle { fill: none; }
+.ring-track { stroke: var(--color-line); }
+.ring-fill {
+  stroke: var(--color-brand); stroke-linecap: round;
+  transition: stroke-dasharray .6s cubic-bezier(.2,.8,.2,1);
+  filter: drop-shadow(0 0 6px color-mix(in oklab, var(--color-brand) 45%, transparent));
+}
+.macro-rings .ring:nth-child(2) .ring-fill { stroke: var(--color-brand-2); filter: drop-shadow(0 0 6px color-mix(in oklab, var(--color-brand-2) 45%, transparent)); }
+.macro-rings .ring:nth-child(3) .ring-fill { stroke: var(--color-ok); filter: drop-shadow(0 0 6px color-mix(in oklab, var(--color-ok) 45%, transparent)); }
+.ring.over .ring-fill { stroke: var(--color-bad) !important; filter: none; }
+.ring-center {
+  position: absolute; top: 0; left: 0; width: var(--size); height: var(--size);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+  font-variant-numeric: tabular-nums; line-height: 1.15;
+}
+.ring-center strong { font-size: calc(var(--size) * 0.19); font-weight: 700; letter-spacing: -0.02em; }
+.ring-center span { font-size: calc(var(--size) * 0.085); color: var(--color-mute); }
+.macro-rings .ring-center strong { font-size: 15px; }
+.macro-rings .ring-center span { font-size: 10.5px; }
+.ring-label { font-size: 12px; color: var(--color-mute); font-weight: 500; }
+
+.actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.6rem; margin: 0 0 1.5rem; }
+.action {
+  display: flex; flex-direction: column; align-items: center; gap: 0.35rem; padding: 0.8rem 0.25rem;
+  border-radius: 18px; color: var(--color-ink); text-decoration: none; font-size: 12.5px; font-weight: 500;
+  transition: transform .1s;
+}
+.action:active { transform: scale(0.96); }
+.action svg.icon { color: var(--color-brand); }
+
+.hoy-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+.hoy-grid > * { min-width: 0; }
+@media (min-width: 900px) { .hoy-grid { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; } }
+.hoy-grid h2 { margin-left: 0.25rem; }
+.meals .meal { padding: 0.85rem 1.1rem; position: relative; }
+.meals .meal + .meal::before { content: ""; position: absolute; top: 0; left: 1.1rem; right: 0; height: 1px; background: var(--color-line); }
+.meal-head { display: flex; justify-content: space-between; gap: 1rem; font-variant-numeric: tabular-nums; }
+.meal-name { font-weight: 600; }
+.meals ul, .plan ul { list-style: none; margin: 0.4rem 0 0; padding: 0; display: grid; gap: 0.2rem; font-size: 14px; }
+.meals li, .plan li { display: flex; justify-content: space-between; gap: 1rem; }
+.meals li > span:first-child, .plan li > span:first-child { color: var(--color-mute); }
+
+.quick-form { max-width: none; }
+.quick-form .row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.75rem; }
+.quick-form input, .quick-form select { width: 100%; min-width: 0; }
+.plan summary { display: flex; justify-content: space-between; gap: 1rem; cursor: pointer; font-weight: 600; list-style: none; }
+.plan summary::-webkit-details-marker { display: none; }
+.plan summary::after { content: "›"; color: var(--color-mute); transition: transform .2s; }
+.plan[open] summary::after { transform: rotate(90deg); }
+.plan h3 { margin: 1rem 0 0; font-size: 13px; color: var(--color-mute); text-transform: uppercase; letter-spacing: 0.06em; }
+.close-day { display: flex; justify-content: flex-end; }
+.close-day .card { margin: 0; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }

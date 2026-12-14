@@ -1,6 +1,6 @@
 import json
 from contextlib import asynccontextmanager
-from datetime import date
+from datetime import date, datetime
 
 import anyio
 from fastapi import FastAPI, Form, HTTPException, Request
@@ -569,13 +569,10 @@ def get_today_totals() -> dict:
                 LEFT JOIN diet_meals dm ON dm.diet_version_id = dv.id
                 LEFT JOIN foods f ON f.id = dm.matched_food_id
                 WHERE dv.valid_from = %s AND dv.valid_to = %s
-                GROUP BY dv.id
                 """,
             (today, today),
         )
-        row = cur.fetchone()
-    if row is None:
-        return {"kcal": 0.0, "protein_g": 0.0, "carbs_g": 0.0, "fat_g": 0.0}
+        row = cur.fetchone()  # one row summing every version of today (generated day + ad hoc meals)
     return {
         "kcal": float(row[0]),
         "protein_g": float(row[1]),
@@ -771,7 +768,6 @@ def corregir_meal(
     return HTMLResponse(template.render({"request": request, "meals": get_most_recent_diet_version_meals()}))
 
 
-@app.get("/")  # Fase C2: «/» pasa a ser la pantalla «Hoy»
 @app.get("/evolucion")
 def dashboard(request: Request):
     body_metrics_json = json.dumps(get_body_metrics_series())
@@ -783,6 +779,120 @@ def dashboard(request: Request):
     }
     template = templates.get_template("dashboard.html")
     return HTMLResponse(template.render(context))
+
+
+WEEKDAYS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
+MONTHS = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
+          "noviembre", "diciembre")  # fmt: skip
+HOY_MEALS = ("desayuno", "comida", "merienda", "cena", "extra")
+
+
+def get_plan_day(day: date) -> dict | None:
+    """The nutritionist's plan for a day (Día 1 = lunes), from the plan in force or else the latest one."""
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+                SELECT id, valid_from FROM diet_versions
+                WHERE source_pdf_filename NOT IN ('manual', 'generado') AND valid_from <= %s
+                ORDER BY (valid_to IS NULL OR valid_to >= %s) DESC, valid_from DESC
+                LIMIT 1
+                """,
+            (day, day),
+        )
+        version = cur.fetchone()
+        if version is None:
+            return None
+        label = f"Dia {day.weekday() + 1}"
+        cur.execute(
+            """
+                SELECT dm.meal_name, dm.food_item, dm.quantity_grams, dm.quantity_grams / 100.0 * f.kcal_100g
+                FROM diet_meals dm LEFT JOIN foods f ON f.id = dm.matched_food_id
+                WHERE dm.diet_version_id = %s AND dm.day_label = %s
+                ORDER BY dm.id
+                """,
+            (version[0], label),
+        )
+        rows = cur.fetchall()
+    meals: dict[str, list] = {}
+    for meal, food, grams, kcal in rows:
+        meals.setdefault(meal, []).append(
+            {"food": food, "grams": float(grams), "kcal": round(float(kcal)) if kcal is not None else None}
+        )
+    kcal = sum(item["kcal"] or 0 for items in meals.values() for item in items)
+    return {"day_number": day.weekday() + 1, "plan_from": version[1], "meals": meals, "kcal": round(kcal)}
+
+
+def _ring(value: float, target: float | None) -> dict:
+    """Progress of one macro: percentage of the target (capped for drawing) and whether it went over."""
+    if not target:
+        return {"value": round(value), "target": None, "pct": 0, "draw": 0, "over": False}
+    pct = value / target * 100
+    return {
+        "value": round(value),
+        "target": round(target),
+        "pct": round(pct),
+        "draw": min(pct, 100),
+        "over": pct > 105,
+    }
+
+
+def get_today_view(today: date | None = None) -> dict:
+    from app import nutri_tools
+
+    today = today or date.today()
+    eaten = nutri_tools.today()
+    target = eaten.get("target")
+    meals = {name: [] for name in HOY_MEALS}
+    for item in eaten["items"]:
+        meals.setdefault(item["meal"], []).append(item)
+    meal_kcal = {name: round(sum(i.get("kcal", 0) for i in items)) for name, items in meals.items()}
+    totals = eaten["totals"]
+    rings = {
+        key: _ring(totals[key], target[key] if target else None)
+        for key in ("kcal", "protein_g", "carbs_g", "fat_g")
+    }
+    remaining = eaten.get("remaining", {}).get("kcal")
+    return {
+        "date_long": f"{WEEKDAYS[today.weekday()]} {today.day} de {MONTHS[today.month - 1]}",
+        "profile": get_user_profile(),
+        "target": target,
+        "rings": rings,
+        "remaining_kcal": round(remaining) if remaining is not None else None,
+        "meals": meals,
+        "meal_kcal": meal_kcal,
+        "logged": bool(eaten["items"]),
+        "unmatched": [i["food"] for i in eaten["items"] if i.get("unmatched")],
+        "compensation": get_active_compensation(),
+        "plan": get_plan_day(today),
+        "meal_names": HOY_MEALS,
+    }
+
+
+def _greeting() -> str:
+    hour = datetime.now().hour
+    return "Buenos días" if 6 <= hour < 14 else "Buenas tardes" if hour < 21 else "Buenas noches"
+
+
+@app.get("/")
+def hoy(request: Request):
+    context = {"request": request, "greeting": _greeting(), **get_today_view()}
+    return HTMLResponse(templates.get_template("hoy.html").render(context))
+
+
+@app.post("/hoy/registrar")
+def hoy_registrar(
+    request: Request,
+    food_item: str = Form(...),
+    quantity_grams: float = Form(...),
+    meal_name: str = Form("extra"),
+):
+    if meal_name not in HOY_MEALS:
+        raise HTTPException(status_code=400, detail="Comida no válida")
+    if quantity_grams <= 0:
+        raise HTTPException(status_code=400, detail="La cantidad debe ser mayor que cero")
+    add_ad_hoc_meal(food_item.strip(), quantity_grams, meal_name)
+    context = {"request": request, "just_saved": food_item.strip(), **get_today_view()}
+    return HTMLResponse(templates.get_template("_hoy_body.html").render(context))
 
 
 @app.get("/mas")

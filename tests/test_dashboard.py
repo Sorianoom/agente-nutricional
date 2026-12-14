@@ -19,7 +19,7 @@ def _seed_dashboard_data():
 def test_dashboard_renders_with_data():
     _seed_dashboard_data()
     client = TestClient(app)
-    response = client.get("/")
+    response = client.get("/evolucion")
     assert response.status_code == 200
     assert "chart-weight" in response.text
     assert "chart-bodyfat" in response.text

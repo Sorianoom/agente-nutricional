@@ -1,0 +1,116 @@
+{% from "_ui.html" import icon %}
+{% macro ring(r, size, stroke, label, unit="") %}
+<div class="ring {{ 'over' if r.over else '' }}" style="--size: {{ size }}px">
+  <svg viewBox="0 0 100 100" aria-hidden="true">
+    <circle cx="50" cy="50" r="{{ 50 - stroke / 2 }}" pathLength="100" class="ring-track" style="stroke-width: {{ stroke }}"/>
+    {% if r.draw > 0 %}<circle cx="50" cy="50" r="{{ 50 - stroke / 2 }}" pathLength="100" class="ring-fill"
+            style="stroke-width: {{ stroke }}; stroke-dasharray: {{ r.draw }} 100"/>{% endif %}
+  </svg>
+  <div class="ring-center">
+    <strong>{{ r.value }}{{ unit }}</strong>
+    {% if r.target %}<span>de {{ r.target }}{{ unit }}</span>{% endif %}
+  </div>
+  {% if label %}<span class="ring-label">{{ label }}</span>{% endif %}
+</div>
+{% endmacro %}
+
+{% if not profile %}
+<div class="card"><p>Para ver tu día, completa primero el <a href="/perfil">perfil</a> y una <a href="/medidas">medida</a>.</p></div>
+{% else %}
+
+<p class="muted hoy-sub">
+  {% if remaining_kcal is none %}Sin objetivo: falta alguna <a href="/medidas">medida corporal</a>.
+  {% elif remaining_kcal >= 0 %}Te quedan <strong class="ink">{{ remaining_kcal }} kcal</strong> para hoy
+  {% else %}Te has pasado <strong class="bad">{{ -remaining_kcal }} kcal</strong> hoy{% endif %}
+  {% if compensation %} · <span class="badge {{ 'bad' if compensation.kcal_delta > 0 else 'good' }}"
+     title="Se reparte en {{ compensation.days_total }} días">Compensando {{ '%+d' % (-compensation.kcal_delta / compensation.days_total) }} kcal/día</span>{% endif %}
+</p>
+
+{% if just_saved %}<p class="toast"><span class="badge good">Apuntado: {{ just_saved }}</span></p>{% endif %}
+
+<section class="card hero">
+  {{ ring(rings.kcal, 168, 9, "", "") }}
+  <div class="macro-rings">
+    {{ ring(rings.protein_g, 84, 10, "Proteína", " g") }}
+    {{ ring(rings.carbs_g, 84, 10, "Hidratos", " g") }}
+    {{ ring(rings.fat_g, 84, 10, "Grasa", " g") }}
+  </div>
+</section>
+
+<nav class="actions" aria-label="Acciones rápidas">
+  <a class="action glass" href="#registrar">{{ icon("registrar") }}<span>Registrar</span></a>
+  <a class="action glass" href="/generar-dieta">{{ icon("generar") }}<span>Generar día</span></a>
+  <a class="action glass" href="/antojo">{{ icon("antojo") }}<span>Antojo</span></a>
+  <a class="action glass" href="/chat">{{ icon("nutri") }}<span>Nutri</span></a>
+</nav>
+
+<div class="hoy-grid">
+  <section>
+    <h2>Comidas de hoy</h2>
+    <div class="card list meals">
+      {% for name in meal_names if meals[name] or name != 'extra' %}
+      <div class="meal">
+        <div class="meal-head">
+          <span class="meal-name">{{ name | capitalize }}</span>
+          <span class="muted">{{ meal_kcal[name] ~ ' kcal' if meals[name] else 'Sin registrar' }}</span>
+        </div>
+        {% if meals[name] %}
+        <ul>
+          {% for item in meals[name] %}
+          <li><span>{{ item.food }}</span><span class="muted">{{ item.grams | round | int }} g{% if item.unmatched %} · <span class="warn" title="No está en el catálogo: no suma macros">sin datos</span>{% endif %}</span></li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% if unmatched %}<p class="muted small">Sin datos en el catálogo (no suman macros): {{ unmatched | join(", ") }}.</p>{% endif %}
+  </section>
+
+  <section id="registrar">
+    <h2>Registrar comida</h2>
+    <form class="card quick-form" hx-post="/hoy/registrar" hx-target="#hoy" hx-swap="innerHTML">
+      <label>Alimento<input name="food_item" required placeholder="ej. Pechuga de pollo" autocomplete="off"></label>
+      <div class="row">
+        <label>Cantidad (g)<input name="quantity_grams" type="number" min="1" step="any" required inputmode="decimal"></label>
+        <label>Comida
+          <select name="meal_name" id="meal-select">
+            {% for name in meal_names %}<option value="{{ name }}">{{ name | capitalize }}</option>{% endfor %}
+          </select>
+        </label>
+      </div>
+      <button type="submit">Apuntar <span class="htmx-indicator">…</span></button>
+    </form>
+
+    {% if plan %}
+    <details class="card plan">
+      <summary>
+        <span>Plan de la nutricionista · Día {{ plan.day_number }}</span>
+        {% if plan.kcal %}<span class="muted">{{ plan.kcal }} kcal</span>{% endif %}
+      </summary>
+      {% for meal, items in plan.meals.items() %}
+      <h3>{{ meal | capitalize }}</h3>
+      <ul>{% for item in items %}<li><span>{{ item.food }}</span><span class="muted">{{ item.grams | round | int }} g</span></li>{% endfor %}</ul>
+      {% endfor %}
+      <p class="muted small">Plan del {{ plan.plan_from.strftime("%d/%m/%Y") }}. Día 1 = lunes.</p>
+    </details>
+    {% endif %}
+
+    {% if logged %}
+    <div class="close-day">
+      <button class="secondary" hx-post="/cerrar-dia" hx-target="closest .close-day" hx-swap="innerHTML"
+              hx-confirm="¿Cerrar el día? Si te has desviado, se compensará en los próximos días.">Cerrar el día</button>
+    </div>
+    {% endif %}
+  </section>
+</div>
+<script>
+  // Comida propuesta según la hora.
+  (() => {
+    const s = document.getElementById("meal-select");
+    if (!s || s.dataset.touched) return;
+    const h = new Date().getHours() + new Date().getMinutes() / 60;
+    s.value = h < 11.5 ? "desayuno" : h < 16.5 ? "comida" : h < 19.5 ? "merienda" : "cena";
+  })();
+</script>
+{% endif %}
