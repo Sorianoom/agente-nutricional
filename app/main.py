@@ -976,6 +976,20 @@ def hoy(request: Request):
     return HTMLResponse(templates.get_template("hoy.html").render(context))
 
 
+@app.get("/api/hoy")
+def api_hoy():
+    """Today in numbers, for VBrain's «Hoy» card (module nutricion). Read-only."""
+    view = get_today_view()
+    return {
+        "date": date.today().isoformat(),
+        "profile": view["profile"] is not None,
+        "target": view["target"],
+        "eaten": {key: ring["value"] for key, ring in view["rings"].items()},
+        "remaining_kcal": view["remaining_kcal"],
+        "meals_logged": [name for name, items in view["meals"].items() if items],
+    }
+
+
 @app.post("/hoy/registrar")
 def hoy_registrar(
     request: Request,
