@@ -23,5 +23,4 @@ def test_dashboard_renders_with_data():
     assert response.status_code == 200
     assert "chart-weight" in response.text
     assert "chart-bodyfat" in response.text
-    assert "chart-macros" in response.text
-    assert "chart-kcal" in response.text
+    assert "80,0" in response.text  # latest weight, with a decimal comma

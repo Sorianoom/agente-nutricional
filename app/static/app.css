@@ -255,6 +255,32 @@ th { color: var(--color-mute); font-weight: 600; font-size: 12px; text-transform
 .close-day { display: flex; justify-content: flex-end; }
 .close-day .card { margin: 0; }
 
+/* ---------- Evolución ---------- */
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.6rem; margin-bottom: 1rem; }
+@media (max-width: 640px) {
+  .stats .card { padding: 0.8rem 0.85rem; border-radius: 16px; }
+  .stats h2 { font-size: 10.5px; letter-spacing: 0.05em; }
+  .stat-value { font-size: 21px !important; }
+  .stat-note { font-size: 11.5px !important; }
+}
+.stats .card { margin: 0; }
+.stat h2 { margin-bottom: 0.35rem; }
+.stat-value { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.stat-value small { font-size: 14px; font-weight: 500; color: var(--color-mute); }
+.stat-note { margin: 0.15rem 0 0; font-size: 13px; color: var(--color-mute); }
+.charts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.charts .card { margin: 0; min-width: 0; }
+@media (min-width: 900px) { .charts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .chart-card.wide { grid-column: 1 / -1; } }
+.chart-box { position: relative; height: 230px; }
+.chart-card.wide .chart-box { height: 260px; }
+.h2-note { text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: 0.35rem; }
+.empty { color: var(--color-mute); margin: 0.5rem 0 0; }
+.plans-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.table-scroll { overflow-x: auto; }
+@media (min-width: 900px) { .plans-layout { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); align-items: center; } }
+.plans-table { font-size: 14px; }
+.plans-table th, .plans-table td { padding: 0.45rem 0.5rem; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }

@@ -42,6 +42,19 @@ templates = Jinja2Templates(directory="app/templates")
 
 ACTIVITY_LEVELS = ["sedentario", "ligero", "moderado", "intenso"]
 GOALS = ["deficit", "maintenance", "surplus"]
+MONTHS_SHORT = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
+
+
+def short_date(day: date) -> str:
+    return f"{day.day} {MONTHS_SHORT[day.month - 1]}"
+
+
+def number_es(value: float | None, decimals: int = 1) -> str:
+    """1234.5 → «1234,5» (Spanish decimal comma)."""
+    return "—" if value is None else f"{value:.{decimals}f}".replace(".", ",")
+
+
+templates.env.filters["num"] = number_es
 
 
 def get_user_profile() -> dict | None:
@@ -96,12 +109,17 @@ def get_body_metrics_series() -> list[dict]:
     ]
 
 
+PLAN_SOURCES_EXCLUDED = ["manual", "generado"]  # versions that are logged days, not the nutritionist's plans
+
+
 def get_diet_macros_series() -> list[dict]:
+    """Each nutritionist plan as one average day: its totals divided by the number of days it has."""
     with get_connection() as conn, conn.cursor() as cur:
         cur.execute(
             """
                 SELECT
                     dv.valid_from,
+                    GREATEST(COUNT(DISTINCT dm.day_label), 1),
                     COALESCE(SUM(dm.quantity_grams / 100.0 * f.kcal_100g), 0),
                     COALESCE(SUM(dm.quantity_grams / 100.0 * f.protein_100g), 0),
                     COALESCE(SUM(dm.quantity_grams / 100.0 * f.carbs_100g), 0),
@@ -109,21 +127,106 @@ def get_diet_macros_series() -> list[dict]:
                 FROM diet_versions dv
                 LEFT JOIN diet_meals dm ON dm.diet_version_id = dv.id
                 LEFT JOIN foods f ON f.id = dm.matched_food_id
+                WHERE dv.source_pdf_filename <> ALL(%s)
                 GROUP BY dv.id, dv.valid_from
                 ORDER BY dv.valid_from
-                """
+                """,
+            (PLAN_SOURCES_EXCLUDED,),
         )
         rows = cur.fetchall()
     return [
         {
             "valid_from": row[0].isoformat(),
-            "kcal": float(row[1]),
-            "protein_g": float(row[2]),
-            "carbs_g": float(row[3]),
-            "fat_g": float(row[4]),
+            "label": short_date(row[0]),
+            "days": int(row[1]),
+            "kcal": round(float(row[2]) / row[1]),
+            "protein_g": round(float(row[3]) / row[1]),
+            "carbs_g": round(float(row[4]) / row[1]),
+            "fat_g": round(float(row[5]) / row[1]),
         }
         for row in rows
     ]
+
+
+def get_weekly_kcal(weeks: int = 12) -> list[dict]:
+    """Average kcal per logged day, week by week (Monday first), over the last weeks."""
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+                SELECT date_trunc('week', dv.valid_from)::date,
+                       COUNT(DISTINCT dv.valid_from),
+                       COALESCE(SUM(dm.quantity_grams / 100.0 * f.kcal_100g), 0)
+                FROM diet_versions dv
+                JOIN diet_meals dm ON dm.diet_version_id = dv.id
+                LEFT JOIN foods f ON f.id = dm.matched_food_id
+                WHERE dv.source_pdf_filename = ANY(%s) AND dv.valid_to = dv.valid_from
+                  AND dv.valid_from > CURRENT_DATE - %s
+                GROUP BY 1
+                ORDER BY 1
+                """,
+            (PLAN_SOURCES_EXCLUDED, weeks * 7),
+        )
+        rows = cur.fetchall()
+    return [
+        {
+            "week": row[0].isoformat(),
+            "label": short_date(row[0]),
+            "days": int(row[1]),
+            "kcal": round(float(row[2]) / row[1]),
+        }
+        for row in rows
+    ]
+
+
+def moving_average(values: list[float | None], window: int = 3) -> list[float | None]:
+    """Trailing mean of the last `window` known values; None where there is no value yet."""
+    known: list[float] = []
+    result: list[float | None] = []
+    for value in values:
+        if value is not None:
+            known.append(value)
+        result.append(round(sum(known[-window:]) / len(known[-window:]), 1) if value is not None else None)
+    return result
+
+
+def _change(series: list[dict], key: str) -> dict | None:
+    points = [m for m in series if m[key] is not None]
+    if not points:
+        return None
+    first, last = points[0], points[-1]
+    return {
+        "last": last[key],
+        "delta": round(last[key] - first[key], 1),
+        "since": first["label"],
+        "on": last["label"],
+    }
+
+
+def get_evolution_view() -> dict:
+    metrics = get_body_metrics_series()
+    for metric in metrics:
+        metric["label"] = short_date(date.fromisoformat(metric["date"]))
+    for metric, avg in zip(metrics, moving_average([m["weight_kg"] for m in metrics]), strict=True):
+        metric["weight_avg"] = avg
+    weekly = get_weekly_kcal()
+    profile = get_user_profile()
+    target = None
+    if profile:
+        try:
+            target = round(compute_formula_macro_target(profile)["kcal"])
+        except ValueError:
+            target = None
+    logged = sum(w["days"] for w in weekly)
+    return {
+        "metrics": metrics,
+        "plans": get_diet_macros_series(),
+        "weekly": weekly,
+        "target_kcal": target,
+        "weight": _change(metrics, "weight_kg"),
+        "fat": _change(metrics, "body_fat_pct"),
+        "weekly_avg": round(sum(w["kcal"] * w["days"] for w in weekly) / logged) if logged else None,
+        "logged_days": logged,
+    }
 
 
 @app.get("/perfil")
@@ -770,15 +873,9 @@ def corregir_meal(
 
 @app.get("/evolucion")
 def dashboard(request: Request):
-    body_metrics_json = json.dumps(get_body_metrics_series())
-    diet_macros_json = json.dumps(get_diet_macros_series())
-    context = {
-        "request": request,
-        "body_metrics_json": body_metrics_json,
-        "diet_macros_json": diet_macros_json,
-    }
-    template = templates.get_template("dashboard.html")
-    return HTMLResponse(template.render(context))
+    view = get_evolution_view()
+    context = {"request": request, **view, "chart_json": json.dumps(view)}
+    return HTMLResponse(templates.get_template("dashboard.html").render(context))
 
 
 WEEKDAYS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")

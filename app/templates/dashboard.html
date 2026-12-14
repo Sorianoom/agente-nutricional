@@ -1,88 +1,125 @@
 {% extends "base.html" %}
-{% block title %}Panel de evolucion{% endblock %}
+{% block title %}Evolución · Nutri{% endblock %}
 {% block content %}
-<h1>Evolucion</h1>
-<div class="card-grid">
-  <div class="card">
-    <h2>Peso (kg)</h2>
-    <canvas id="chart-weight"></canvas>
+<h1>Evolución</h1>
+
+<div class="stats">
+  <div class="card stat">
+    <h2>Peso</h2>
+    {% if weight %}
+    <p class="stat-value">{{ weight.last | num }} <small>kg</small></p>
+    <p class="stat-note">{{ ('%+.1f' % weight.delta) | replace('.', ',') }} kg desde el {{ weight.since }}</p>
+    {% else %}<p class="stat-value">—</p><p class="stat-note"><a href="/medidas">Añade una medida</a></p>{% endif %}
   </div>
-  <div class="card">
-    <h2>Grasa corporal (%)</h2>
-    <canvas id="chart-bodyfat"></canvas>
+  <div class="card stat">
+    <h2>Grasa corporal</h2>
+    {% if fat %}
+    <p class="stat-value">{{ fat.last | num }} <small>%</small></p>
+    <p class="stat-note">{{ ('%+.1f' % fat.delta) | replace('.', ',') }} puntos desde el {{ fat.since }}</p>
+    {% else %}<p class="stat-value">—</p><p class="stat-note">Sin datos de grasa</p>{% endif %}
   </div>
-  <div class="card">
-    <h2>Macros por version de dieta (g)</h2>
-    <canvas id="chart-macros"></canvas>
-  </div>
-  <div class="card">
-    <h2>Calorias por version de dieta (kcal)</h2>
-    <canvas id="chart-kcal"></canvas>
+  <div class="card stat">
+    <h2>Comido</h2>
+    {% if weekly_avg %}
+    <p class="stat-value">{{ weekly_avg }} <small>kcal/día</small></p>
+    <p class="stat-note">{{ logged_days }} día{{ 's' if logged_days != 1 }} en 12 semanas{% if target_kcal %} · objetivo {{ target_kcal }}{% endif %}</p>
+    {% else %}<p class="stat-value">—</p><p class="stat-note">Sin días registrados</p>{% endif %}
   </div>
 </div>
+
+<div class="charts">
+  <section class="card chart-card wide">
+    <h2>Peso (kg)</h2>
+    <div class="chart-box"><canvas id="chart-weight" role="img" aria-label="Peso por medición y media móvil de 3 mediciones"></canvas></div>
+  </section>
+  <section class="card chart-card">
+    <h2>Grasa corporal (%)</h2>
+    <div class="chart-box"><canvas id="chart-bodyfat" role="img" aria-label="Porcentaje de grasa corporal por medición"></canvas></div>
+  </section>
+  <section class="card chart-card">
+    <h2>Kcal por semana <span class="h2-note">media por día registrado</span></h2>
+    {% if weekly %}
+    <div class="chart-box"><canvas id="chart-week" role="img" aria-label="Kcal medias por día registrado, por semana"></canvas></div>
+    {% else %}
+    <p class="empty">Aún no has registrado días en las últimas 12 semanas. Apunta lo que comes en <a href="/">Hoy</a> y aquí verás la media de cada semana frente a tu objetivo.</p>
+    {% endif %}
+  </section>
+  <section class="card chart-card wide">
+    <h2>Planes de la nutricionista <span class="h2-note">día medio de cada plan</span></h2>
+    {% if plans %}
+    <div class="plans-layout">
+      <div class="chart-box"><canvas id="chart-kcal" role="img" aria-label="Kcal del día medio de cada plan"></canvas></div>
+      <div class="table-scroll"><table class="plans-table">
+        <thead><tr><th>Plan</th><th>Kcal</th><th>Prot.</th><th>Hidr.</th><th>Grasa</th></tr></thead>
+        <tbody>
+          {% for p in plans | reverse %}
+          <tr><td>{{ p.label }}</td><td>{{ p.kcal }}</td><td>{{ p.protein_g }} g</td><td>{{ p.carbs_g }} g</td><td>{{ p.fat_g }} g</td></tr>
+          {% endfor %}
+        </tbody>
+      </table></div>
+    </div>
+    {% else %}<p class="empty">No hay planes importados.</p>{% endif %}
+  </section>
+</div>
+
 <script>
-  const bodyMetrics = {{ body_metrics_json | safe }};
-  const dietMacros = {{ diet_macros_json | safe }};
-  const style = getComputedStyle(document.documentElement);
-  const series1 = style.getPropertyValue("--series-1").trim();
-  const series2 = style.getPropertyValue("--series-2").trim();
-  const series3 = style.getPropertyValue("--series-3").trim();
-  const gridColor = style.getPropertyValue("--border").trim();
+(() => {
+  const data = {{ chart_json | safe }};
+  const css = getComputedStyle(document.documentElement);
+  const v = (name) => css.getPropertyValue(name).trim();
+  const brand = v("--color-brand"), brand2 = v("--color-brand-2"), mute = v("--color-mute"), line = v("--color-line");
+  const fmt = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 });
+  const base = (unit) => ({
+    maintainAspectRatio: false,
+    locale: "es-ES",
+    interaction: { mode: "index", intersect: false },
+    plugins: {
+      legend: { display: false },
+      tooltip: { callbacks: { label: (c) => ` ${c.dataset.label}: ${fmt.format(c.parsed.y)} ${unit}` } },
+    },
+    scales: {
+      x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkipPadding: 12 } },
+      y: { grid: { color: line }, border: { display: false }, ticks: { maxTicksLimit: 5, callback: (x) => fmt.format(x) } },
+    },
+  });
+  const labels = data.metrics.map((m) => m.label);
 
   new Chart(document.getElementById("chart-weight"), {
     type: "line",
-    data: {
-      labels: bodyMetrics.map((m) => m.date),
-      datasets: [
-        { label: "Peso (kg)", data: bodyMetrics.map((m) => m.weight_kg), borderColor: series1, backgroundColor: series1, borderWidth: 2, pointRadius: 4, tension: 0.2 },
-      ],
-    },
-    options: {
-      plugins: { legend: { display: false } },
-      scales: { x: { grid: { color: "transparent" } }, y: { grid: { color: gridColor } } },
-    },
+    data: { labels, datasets: [
+      { label: "Media móvil (3)", data: data.metrics.map((m) => m.weight_avg), borderColor: brand, borderWidth: 2, pointRadius: 0, pointStyle: "line", tension: 0.35, spanGaps: true },
+      { label: "Medición", data: data.metrics.map((m) => m.weight_kg), borderColor: brand, backgroundColor: v("--color-bg"),
+        pointRadius: 4.5, pointHoverRadius: 6.5, pointBorderColor: brand, pointBorderWidth: 2, showLine: false },
+    ] },
+    options: { ...base("kg"), plugins: { ...base("kg").plugins, legend: { display: true, align: "end", labels: { boxWidth: 10, boxHeight: 10, usePointStyle: true } } } },
   });
 
   new Chart(document.getElementById("chart-bodyfat"), {
     type: "line",
-    data: {
-      labels: bodyMetrics.map((m) => m.date),
-      datasets: [
-        { label: "Grasa corporal (%)", data: bodyMetrics.map((m) => m.body_fat_pct), borderColor: series2, backgroundColor: series2, borderWidth: 2, pointRadius: 4, tension: 0.2 },
-      ],
-    },
-    options: {
-      plugins: { legend: { display: false } },
-      scales: { x: { grid: { color: "transparent" } }, y: { grid: { color: gridColor } } },
-    },
+    data: { labels, datasets: [{ label: "Grasa", data: data.metrics.map((m) => m.body_fat_pct), borderColor: brand2, backgroundColor: brand2,
+      borderWidth: 2, pointRadius: 4, pointHoverRadius: 6, pointBorderColor: v("--color-bg"), pointBorderWidth: 2, tension: 0.3, spanGaps: true }] },
+    options: base("%"),
   });
 
-  new Chart(document.getElementById("chart-macros"), {
-    type: "bar",
-    data: {
-      labels: dietMacros.map((d) => d.valid_from),
-      datasets: [
-        { label: "Proteina (g)", data: dietMacros.map((d) => d.protein_g), backgroundColor: series1, borderRadius: 4 },
-        { label: "Carbohidratos (g)", data: dietMacros.map((d) => d.carbs_g), backgroundColor: series2, borderRadius: 4 },
-        { label: "Grasa (g)", data: dietMacros.map((d) => d.fat_g), backgroundColor: series3, borderRadius: 4 },
-      ],
-    },
-    options: {
-      plugins: { legend: { display: true } },
-      scales: { x: { grid: { color: "transparent" } }, y: { grid: { color: gridColor } } },
-    },
-  });
+  const week = document.getElementById("chart-week");
+  if (week) {
+    const target = data.target_kcal;
+    new Chart(week, {
+      type: "bar",
+      data: { labels: data.weekly.map((w) => "Sem. " + w.label), datasets: [
+        { label: "Media", data: data.weekly.map((w) => w.kcal), backgroundColor: brand, borderRadius: 4, maxBarThickness: 36 },
+        ...(target ? [{ type: "line", label: "Objetivo", data: data.weekly.map(() => target), borderColor: mute, borderDash: [5, 4], borderWidth: 1.5, pointRadius: 0 }] : []),
+      ] },
+      options: base("kcal"),
+    });
+  }
 
-  new Chart(document.getElementById("chart-kcal"), {
+  const kcal = document.getElementById("chart-kcal");
+  if (kcal) new Chart(kcal, {
     type: "bar",
-    data: {
-      labels: dietMacros.map((d) => d.valid_from),
-      datasets: [{ label: "Kcal", data: dietMacros.map((d) => d.kcal), backgroundColor: series1, borderRadius: 4 }],
-    },
-    options: {
-      plugins: { legend: { display: false } },
-      scales: { x: { grid: { color: "transparent" } }, y: { grid: { color: gridColor } } },
-    },
+    data: { labels: data.plans.map((p) => p.label), datasets: [{ label: "Kcal/día", data: data.plans.map((p) => p.kcal), backgroundColor: brand2, borderRadius: 4, maxBarThickness: 40 }] },
+    options: base("kcal"),
   });
+})();
 </script>
 {% endblock %}
