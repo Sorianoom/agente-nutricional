@@ -2,7 +2,7 @@
 {% block title %}Hoy · Nutri{% endblock %}
 {% block content %}
 <header class="hoy-head">
-  <p class="muted">{{ greeting }}, Mario</p>
+  <p class="muted">{{ greeting }}{% if user_name %}, {{ user_name }}{% endif %}</p>
   <h1 class="hoy-date">{{ date_long | capitalize }}</h1>
 </header>
 <div id="hoy">{% include "_hoy_body.html" %}</div>

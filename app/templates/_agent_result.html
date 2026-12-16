@@ -1,13 +1,13 @@
 <div id="agent-result">
   {% if agent %}
   <div class="macro-row"><span class="label">Kcal</span><span class="value">{{ agent.kcal }}</span></div>
-  <div class="macro-row"><span class="label">Proteina</span><span class="value">{{ agent.protein_g }} g</span></div>
+  <div class="macro-row"><span class="label">Proteína</span><span class="value">{{ agent.protein_g }} g</span></div>
   <div class="macro-row"><span class="label">Carbohidratos</span><span class="value">{{ agent.carbs_g }} g</span></div>
   <div class="macro-row"><span class="label">Grasa</span><span class="value">{{ agent.fat_g }} g</span></div>
   <p>{{ agent.explanation }}</p>
   <p><small>Calculado el {{ agent.computed_at }}</small></p>
   {% else %}
-  <p>Aun no se ha calculado con IA.</p>
+  <p>Aún no se ha calculado con IA.</p>
   {% endif %}
   <button
     hx-post="/macros/recalcular-ia"

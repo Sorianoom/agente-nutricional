@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Corregir{% endblock %}
 {% block content %}
-<h1>Corregir el dia mas reciente</h1>
+<h1>Corregir el día más reciente</h1>
 {% if not meals %}
-<div class="card"><p>No hay ningun dia guardado todavia.</p></div>
+<div class="card"><p>No hay ningún día guardado todavía.</p></div>
 {% else %}
 <div class="card-grid">
   {% for meal in meals %}

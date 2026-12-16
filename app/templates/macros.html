@@ -4,9 +4,9 @@
 <h1>Macros objetivo</h1>
 {% if compensation %}
 <div class="card">
-  <p><span class="badge bad">Compensacion activa</span> ajustando
-  {{ "%.0f" | format(compensation.kcal_delta / compensation.days_total) }} kcal/dia durante
-  {{ compensation.days_total - compensation.days_elapsed }} dia(s) mas.</p>
+  <p><span class="badge bad">Compensación activa</span> ajustando
+  {{ "%.0f" | format(compensation.kcal_delta / compensation.days_total) }} kcal/día durante
+  {{ compensation.days_total - compensation.days_elapsed }} día(s) más.</p>
 </div>
 {% endif %}
 {% if not profile %}
@@ -20,15 +20,15 @@
 {% else %}
 <div class="card-grid">
   <div class="card" id="formula-result">
-    <h2>Metodo determinista ({{ formula.method_label }})</h2>
+    <h2>Método determinista ({{ formula.method_label }})</h2>
     <hr class="hr-thin">
     <div class="macro-row"><span class="label">Kcal</span><span class="value">{{ formula.kcal }}</span></div>
-    <div class="macro-row"><span class="label">Proteina</span><span class="value">{{ formula.protein_g }} g</span></div>
+    <div class="macro-row"><span class="label">Proteína</span><span class="value">{{ formula.protein_g }} g</span></div>
     <div class="macro-row"><span class="label">Carbohidratos</span><span class="value">{{ formula.carbs_g }} g</span></div>
     <div class="macro-row"><span class="label">Grasa</span><span class="value">{{ formula.fat_g }} g</span></div>
   </div>
   <div class="card">
-    <h2>Metodo IA (Claude Agent SDK)</h2>
+    <h2>Método IA (Claude Agent SDK)</h2>
     <hr class="hr-thin">
     {% include "_agent_result.html" %}
   </div>

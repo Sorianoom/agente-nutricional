@@ -6,10 +6,10 @@
     hx-include="#day-state"
     hx-target="#guardar-section"
     hx-swap="innerHTML">
-    Guardar este dia como comido
+    Guardar este día como comido
   </button>
   {% else %}
   <p><span class="badge bad">fuera de margen tras {{ day.attempts }} intentos</span> — sigue cambiando comidas hasta que cuadre.</p>
-  <button disabled>Guardar este dia como comido</button>
+  <button disabled>Guardar este día como comido</button>
   {% endif %}
 </div>

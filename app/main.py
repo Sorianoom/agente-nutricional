@@ -1,10 +1,11 @@
 import json
+import os
 from contextlib import asynccontextmanager
 from datetime import date, datetime
 
 import anyio
 from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -38,10 +39,34 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(lifespan=lifespan)
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
+
+
+@app.get("/sw.js", include_in_schema=False)
+def service_worker():
+    # Served from the root so its scope covers the whole app.
+    return FileResponse(
+        "app/static/sw.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"}
+    )
+
+
+@app.get("/manifest.webmanifest", include_in_schema=False)
+def web_manifest():
+    return FileResponse("app/static/manifest.webmanifest", media_type="application/manifest+json")
 templates = Jinja2Templates(directory="app/templates")
 
 ACTIVITY_LEVELS = ["sedentario", "ligero", "moderado", "intenso"]
 GOALS = ["deficit", "maintenance", "surplus"]
+OPTION_LABELS = {
+    "sedentario": "Sedentario",
+    "ligero": "Ligero",
+    "moderado": "Moderado",
+    "intenso": "Intenso",
+    "deficit": "Déficit (perder grasa)",
+    "maintenance": "Mantenimiento",
+    "surplus": "Superávit (ganar músculo)",
+    "M": "Hombre",
+    "F": "Mujer",
+}
 MONTHS_SHORT = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
 
 
@@ -239,6 +264,7 @@ def perfil_form(request: Request):
                 "profile": get_user_profile(),
                 "activity_levels": ACTIVITY_LEVELS,
                 "goals": GOALS,
+                "option_labels": OPTION_LABELS,
             }
         )
     )
@@ -618,7 +644,7 @@ async def generar_dieta_guardar(request: Request):
     meals = [_meal_from_form_fields(form, name) for name in MEAL_NAMES]
     totals = _day_totals(meals)
     if not within_tolerance(totals, target):
-        raise HTTPException(status_code=400, detail="El dia esta fuera de margen, no se puede guardar")
+        raise HTTPException(status_code=400, detail="El día está fuera de margen, no se puede guardar")
 
     save_generated_day(meals)
     close_day_and_check_compensation(totals, target)
@@ -714,7 +740,7 @@ def cerrar_dia(request: Request):
         raise HTTPException(status_code=400, detail="Falta registrar alguna medida corporal") from error
     real_totals = get_today_totals()
     close_day_and_check_compensation(real_totals, target)
-    return HTMLResponse('<div class="card"><p><span class="badge good">Dia cerrado</span></p></div>')
+    return HTMLResponse('<div class="card"><p><span class="badge good">Día cerrado</span></p></div>')
 
 
 @app.get("/antojo")
@@ -972,7 +998,12 @@ def _greeting() -> str:
 
 @app.get("/")
 def hoy(request: Request):
-    context = {"request": request, "greeting": _greeting(), **get_today_view()}
+    context = {
+        "request": request,
+        "greeting": _greeting(),
+        "user_name": os.environ.get("NUTRI_NOMBRE", ""),
+        **get_today_view(),
+    }
     return HTMLResponse(templates.get_template("hoy.html").render(context))
 
 

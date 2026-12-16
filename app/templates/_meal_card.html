@@ -6,7 +6,7 @@
   <p><span class="badge bad">sin verificar</span></p>
   {% endif %}
   <div class="macro-row"><span class="label">Kcal</span><span class="value">{{ "%.0f" | format(meal.kcal) }}</span></div>
-  <div class="macro-row"><span class="label">Proteina</span><span class="value">{{ "%.1f" | format(meal.protein_g) }} g</span></div>
+  <div class="macro-row"><span class="label">Proteína</span><span class="value">{{ "%.1f" | format(meal.protein_g) }} g</span></div>
   <div class="macro-row"><span class="label">Carbohidratos</span><span class="value">{{ "%.1f" | format(meal.carbs_g) }} g</span></div>
   <div class="macro-row"><span class="label">Grasa</span><span class="value">{{ "%.1f" | format(meal.fat_g) }} g</span></div>
 
@@ -19,7 +19,7 @@
   <input type="hidden" name="meal_{{ meal.meal_name }}_fat_g" value="{{ meal.fat_g }}">
 
   <label>Nueva directriz para {{ meal.meal_name }} (opcional)
-    <input type="text" name="hint_{{ meal.meal_name }}_new" placeholder="ej. salmon">
+    <input type="text" name="hint_{{ meal.meal_name }}_new" placeholder="ej. salmón">
   </label>
   <button
     class="secondary"

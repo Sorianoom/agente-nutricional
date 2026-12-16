@@ -9,8 +9,8 @@
   </label>
   <label>Sexo
     <select name="sex" required>
-      <option value="M" {% if profile and profile.sex == "M" %}selected{% endif %}>M</option>
-      <option value="F" {% if profile and profile.sex == "F" %}selected{% endif %}>F</option>
+      <option value="M" {% if profile and profile.sex == "M" %}selected{% endif %}>Hombre</option>
+      <option value="F" {% if profile and profile.sex == "F" %}selected{% endif %}>Mujer</option>
     </select>
   </label>
   <label>Altura (cm)
@@ -19,14 +19,14 @@
   <label>Nivel de actividad
     <select name="activity_level" required>
       {% for level in activity_levels %}
-      <option value="{{ level }}" {% if profile and profile.activity_level == level %}selected{% endif %}>{{ level }}</option>
+      <option value="{{ level }}" {% if profile and profile.activity_level == level %}selected{% endif %}>{{ option_labels[level] }}</option>
       {% endfor %}
     </select>
   </label>
   <label>Objetivo actual
     <select name="current_goal" required>
       {% for goal in goals %}
-      <option value="{{ goal }}" {% if profile and profile.current_goal == goal %}selected{% endif %}>{{ goal }}</option>
+      <option value="{{ goal }}" {% if profile and profile.current_goal == goal %}selected{% endif %}>{{ option_labels[goal] }}</option>
       {% endfor %}
     </select>
   </label>

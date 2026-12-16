@@ -25,9 +25,13 @@
   }
   apply(q.get("tema") ?? read("vb-theme"), q.get("color") ?? read("vb-accent"));
 
-  // VBrain avisa por postMessage cuando Mario cambia el aspecto con la app abierta.
+  // VBrain avisa por postMessage cuando cambias el aspecto con la app abierta.
   window.addEventListener("message", (e) => {
     if (e.data && e.data.type === "vb-appearance") apply(e.data.theme, e.data.accent);
   });
+  // App instalable: el service worker solo hace falta fuera de VBrain y con https (o localhost).
+  if ("serviceWorker" in navigator && window.isSecureContext && !html.classList.contains("embed")) {
+    window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
+  }
   window.NutriAppearance = { apply, current: () => ({ theme: html.dataset.theme, accent: html.dataset.accent }) };
 })();

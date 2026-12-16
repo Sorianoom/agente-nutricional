@@ -22,7 +22,7 @@
   <h2>Total de hoy</h2>
   <hr class="hr-thin">
   <div class="macro-row"><span class="label">Kcal</span><span class="value">{{ "%.0f" | format(today_totals.kcal) }}</span></div>
-  <div class="macro-row"><span class="label">Proteina</span><span class="value">{{ "%.1f" | format(today_totals.protein_g) }} g</span></div>
+  <div class="macro-row"><span class="label">Proteína</span><span class="value">{{ "%.1f" | format(today_totals.protein_g) }} g</span></div>
   <div class="macro-row"><span class="label">Carbohidratos</span><span class="value">{{ "%.1f" | format(today_totals.carbs_g) }} g</span></div>
   <div class="macro-row"><span class="label">Grasa</span><span class="value">{{ "%.1f" | format(today_totals.fat_g) }} g</span></div>
 </div>
@@ -32,7 +32,7 @@
     hx-post="/cerrar-dia"
     hx-target="this"
     hx-swap="innerHTML">
-    Cerrar el dia de hoy
+    Cerrar el día de hoy
   </button>
 </div>
 {% endblock %}

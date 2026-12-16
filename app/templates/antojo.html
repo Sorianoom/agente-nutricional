@@ -9,8 +9,8 @@
   <form method="post" action="/antojo">
     <label>Fuente de macros objetivo
       <select name="method" required>
-        <option value="formula">Metodo determinista</option>
-        <option value="agent">Ultimo resultado de IA guardado</option>
+        <option value="formula">Método determinista</option>
+        <option value="agent">Último resultado de IA guardado</option>
       </select>
     </label>
     <label>Comida a la que corresponde el antojo
@@ -26,16 +26,16 @@
     <label>Cantidad (g)
       <input type="number" step="0.1" name="craving_quantity_grams" required>
     </label>
-    <button type="submit">Encajarlo en el dia</button>
+    <button type="submit">Encajarlo en el día</button>
   </form>
 </div>
 
 {% if no_target_available %}
-<div class="card"><p>No hay ningun objetivo de macros disponible. Ve a <a href="/macros">Macros</a>.</p></div>
+<div class="card"><p>No hay ningún objetivo de macros disponible. Ve a <a href="/macros">Macros</a>.</p></div>
 {% endif %}
 
 {% if craving_exceeds_target %}
-<div class="card"><p><span class="badge bad">No cabe</span> el antojo por si solo ya iguala o supera el objetivo de kcal del dia. Reduce la cantidad o elige un objetivo distinto.</p></div>
+<div class="card"><p><span class="badge bad">No cabe</span> el antojo por sí solo ya iguala o supera el objetivo de kcal del día. Reduce la cantidad o elige un objetivo distinto.</p></div>
 {% endif %}
 
 {% if result %}
@@ -46,7 +46,7 @@
     <hr class="hr-thin">
     <p>{{ meal.food_item }} — {{ meal.quantity_grams }} g</p>
     <div class="macro-row"><span class="label">Kcal</span><span class="value">{{ "%.0f" | format(meal.kcal) }}</span></div>
-    <div class="macro-row"><span class="label">Proteina</span><span class="value">{{ "%.1f" | format(meal.protein_g) }} g</span></div>
+    <div class="macro-row"><span class="label">Proteína</span><span class="value">{{ "%.1f" | format(meal.protein_g) }} g</span></div>
   </div>
   {% endfor %}
 </div>
