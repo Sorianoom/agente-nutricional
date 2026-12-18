@@ -52,6 +52,8 @@ def service_worker():
 @app.get("/manifest.webmanifest", include_in_schema=False)
 def web_manifest():
     return FileResponse("app/static/manifest.webmanifest", media_type="application/manifest+json")
+
+
 templates = Jinja2Templates(directory="app/templates")
 
 ACTIVITY_LEVELS = ["sedentario", "ligero", "moderado", "intenso"]
