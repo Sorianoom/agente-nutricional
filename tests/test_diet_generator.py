@@ -12,6 +12,12 @@ from app.diet_generator import (
 TARGET = {"kcal": 2000.0, "protein_g": 150.0, "carbs_g": 200.0, "fat_g": 60.0}
 
 
+def _patch_foods(monkeypatch, find):
+    """Catalogue lookups in tests: by name, without the database or Claude picking products."""
+    monkeypatch.setattr("app.diet_generator.find_matching_food", find)
+    monkeypatch.setattr("app.diet_generator.resolve_names", lambda names: {n: find(n) for n in names})
+
+
 def test_within_tolerance_true_when_exact_match():
     assert within_tolerance(TARGET, TARGET) is True
 
@@ -114,10 +120,7 @@ def test_generate_day_returns_within_tolerance_on_first_good_attempt(monkeypatch
         yield _fake_result(GOOD_PROPOSAL)
 
     monkeypatch.setattr("app.diet_generator.query", fake_query)
-    monkeypatch.setattr(
-        "app.diet_generator.find_matching_food",
-        lambda name: FAKE_MATCHES.get(name),
-    )
+    _patch_foods(monkeypatch, lambda name: FAKE_MATCHES.get(name))
 
     result = generate_day(DAY_TARGET, "maintenance", {})
     assert result["attempts"] == 1
@@ -140,10 +143,7 @@ def test_generate_day_retries_until_max_attempts_when_never_within_tolerance(mon
         yield _fake_result(bad_proposal)
 
     monkeypatch.setattr("app.diet_generator.query", fake_query)
-    monkeypatch.setattr(
-        "app.diet_generator.find_matching_food",
-        lambda name: FAKE_MATCHES.get(name),
-    )
+    _patch_foods(monkeypatch, lambda name: FAKE_MATCHES.get(name))
 
     result = generate_day(DAY_TARGET, "maintenance", {})
     assert result["within_tolerance"] is False
@@ -159,10 +159,7 @@ def test_generate_day_includes_hints_in_prompt(monkeypatch):
         yield _fake_result(GOOD_PROPOSAL)
 
     monkeypatch.setattr("app.diet_generator.query", fake_query)
-    monkeypatch.setattr(
-        "app.diet_generator.find_matching_food",
-        lambda name: FAKE_MATCHES.get(name),
-    )
+    _patch_foods(monkeypatch, lambda name: FAKE_MATCHES.get(name))
 
     generate_day(DAY_TARGET, "maintenance", {"desayuno": "jamon"})
     assert "jamon" in captured_prompts[0]
@@ -187,10 +184,7 @@ def test_generate_day_accepts_meal_names_subset(monkeypatch):
         yield _fake_result(partial_proposal)
 
     monkeypatch.setattr("app.diet_generator.query", fake_query)
-    monkeypatch.setattr(
-        "app.diet_generator.find_matching_food",
-        lambda name: FAKE_MATCHES.get(name),
-    )
+    _patch_foods(monkeypatch, lambda name: FAKE_MATCHES.get(name))
 
     result = generate_day(
         {"kcal": 700.0, "protein_g": 60.0, "carbs_g": 60.0, "fat_g": 25.0},
@@ -207,10 +201,7 @@ def test_generate_single_meal_returns_resolved_meal(monkeypatch):
         yield _fake_result({"food_item": "salmon", "quantity_grams": 150})
 
     monkeypatch.setattr("app.diet_generator.query", fake_query)
-    monkeypatch.setattr(
-        "app.diet_generator.find_matching_food",
-        lambda name: FAKE_MATCHES.get(name),
-    )
+    _patch_foods(monkeypatch, lambda name: FAKE_MATCHES.get(name))
 
     meal = generate_single_meal("cena", MEAL_BUDGET, "maintenance", "salmon")
     assert meal["meal_name"] == "cena"

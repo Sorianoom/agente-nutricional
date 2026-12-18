@@ -29,6 +29,12 @@ DISH = {
 }
 
 
+def _patch_foods(monkeypatch, find):
+    """Catalogue lookups in tests: by name, without the database or Claude picking products."""
+    monkeypatch.setattr("app.diet_generator.find_matching_food", find)
+    monkeypatch.setattr("app.diet_generator.resolve_names", lambda names: {n: find(n) for n in names})
+
+
 def _food(name: str, kcal: float, protein: float, carbs: float, fat: float) -> int:
     with get_connection() as conn, conn.cursor() as cur:
         cur.execute(
@@ -40,7 +46,7 @@ def _food(name: str, kcal: float, protein: float, carbs: float, fat: float) -> i
 
 
 def test_a_dish_adds_up_its_ingredients_from_the_catalogue(monkeypatch):
-    monkeypatch.setattr("app.diet_generator.find_matching_food", lambda name: FAKE.get(name))
+    _patch_foods(monkeypatch, lambda name: FAKE.get(name))
     meal = _resolve_meal("comida", DISH)
     assert meal["title"] == "Pollo al curry con arroz"
     assert len(meal["ingredients"]) == 3 and meal["verified"]
@@ -50,7 +56,7 @@ def test_a_dish_adds_up_its_ingredients_from_the_catalogue(monkeypatch):
 
 
 def test_an_unknown_ingredient_counts_zero_and_marks_the_dish_unverified(monkeypatch):
-    monkeypatch.setattr("app.diet_generator.find_matching_food", lambda name: FAKE.get(name))
+    _patch_foods(monkeypatch, lambda name: FAKE.get(name))
     dish = {**DISH, "ingredients": DISH["ingredients"] + [{"food_item": "salsa rara", "quantity_grams": 30}]}
     meal = _resolve_meal("comida", dish)
     assert not meal["verified"]
@@ -65,7 +71,7 @@ def test_generate_day_returns_dishes_with_recipe(monkeypatch):
         yield _fake_result(proposal)
 
     monkeypatch.setattr("app.diet_generator.query", fake_query)
-    monkeypatch.setattr("app.diet_generator.find_matching_food", lambda name: FAKE.get(name))
+    _patch_foods(monkeypatch, lambda name: FAKE.get(name))
     day = generate_day({"kcal": 2360, "protein_g": 209.6, "carbs_g": 246.4, "fat_g": 59.2}, "deficit", {})
     assert day["within_tolerance"] and day["attempts"] == 1
     assert all(len(m["ingredients"]) == 3 and m["steps"] for m in day["meals"])
@@ -211,7 +217,7 @@ def test_craving_goes_inside_its_dish_with_its_exact_grams(monkeypatch):
         yield _fake_result({"comida": sloppy, "cena": DISH})
 
     monkeypatch.setattr("app.diet_generator.query", fake_query)
-    monkeypatch.setattr("app.diet_generator.find_matching_food", lambda name: FAKE.get(name.lower()))
+    _patch_foods(monkeypatch, lambda name: FAKE.get(name.lower()))
     craving = {"food_item": "aceite de oliva", "quantity_grams": 20}
     day = generate_day(
         {"kcal": 1000, "protein_g": 80, "carbs_g": 60, "fat_g": 40},
@@ -233,7 +239,7 @@ def test_fine_tune_brings_a_rough_day_into_the_margin_without_touching_the_cravi
         "yogur": {"id": 4, "kcal_100g": 60, "protein_100g": 10, "carbs_100g": 4, "fat_100g": 0.2},
         "chocolate": {"id": 5, "kcal_100g": 550, "protein_100g": 8, "carbs_100g": 30, "fat_100g": 42},
     }
-    monkeypatch.setattr("app.diet_generator.find_matching_food", lambda name: foods.get(name))
+    _patch_foods(monkeypatch, lambda name: foods.get(name))
     lunch = _resolve_meal("comida", DISH)
     snack = _resolve_meal(
         "merienda",
@@ -256,3 +262,41 @@ def test_fine_tune_brings_a_rough_day_into_the_margin_without_touching_the_cravi
     assert chocolate["quantity_grams"] == 30 and chocolate["fixed"]
     for ing in tuned[0]["ingredients"]:
         assert ing["quantity_grams"] == round(ing["quantity_grams"])
+
+
+def test_craving_named_slightly_differently_by_claude_is_not_added_twice(monkeypatch):
+    from app.diet_generator import _enforce_fixed
+
+    dish = {
+        "title": "Yogur con chocolate",
+        "ingredients": [
+            {"food_item": "Chocolate negro 70%", "quantity_grams": 31},
+            {"food_item": "Yogur", "quantity_grams": 150},
+        ],
+    }
+    fixed = _enforce_fixed(dish, {"food_item": "Chocolate negro", "quantity_grams": 30})
+    chocolates = [i for i in fixed["ingredients"] if "chocolate" in i["food_item"].lower()]
+    assert len(chocolates) == 1 and chocolates[0]["quantity_grams"] == 30 and chocolates[0]["fixed"]
+
+
+def test_ingredients_missing_from_the_catalogue_get_one_chance_to_be_swapped(monkeypatch):
+    with_gap = {name: DISH for name in ("comida", "cena")}
+    with_gap["cena"] = {
+        **DISH,
+        "ingredients": DISH["ingredients"] + [{"food_item": "skyr", "quantity_grams": 100}],
+    }
+    fixed_day = {name: DISH for name in ("comida", "cena")}
+    answers = [with_gap, fixed_day]
+    prompts = []
+
+    async def fake_query(prompt, options):
+        prompts.append(prompt)
+        yield _fake_result(answers[len(prompts) - 1])
+
+    monkeypatch.setattr("app.diet_generator.query", fake_query)
+    _patch_foods(monkeypatch, lambda name: FAKE.get(name))
+    target = {"kcal": 1180, "protein_g": 104.8, "carbs_g": 123.2, "fat_g": 29.6}
+    day = generate_day(target, "deficit", {}, meal_names=("comida", "cena"))
+    assert day["attempts"] == 2 and day["within_tolerance"]
+    assert "No estan en el catalogo del supermercado: skyr" in prompts[1]
+    assert all(i["verified"] for m in day["meals"] for i in m["ingredients"])

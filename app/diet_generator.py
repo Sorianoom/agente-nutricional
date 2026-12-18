@@ -5,7 +5,8 @@ from pathlib import Path
 import anyio
 from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, query
 
-from app.food_matching import find_matching_food
+from app.db import get_connection
+from app.food_matching import alias_food_with_cursor, candidate_foods_with_cursor, find_matching_food
 
 MACRO_KEYS = ("kcal", "protein_g", "carbs_g", "fat_g")
 MEAL_NAMES = ("desayuno", "comida", "merienda", "cena")
@@ -45,7 +46,8 @@ MEAL_PROPOSAL_SCHEMA = {
 DISH_RULES = (
     "Cada comida es un plato real y cocinable: titulo corto, minutos de preparacion, "
     "2-6 ingredientes (nombre de producto de supermercado espanol y gramos en crudo; "
-    "aceite, salsas y condimentos con gramos si aportan calorias) y 3-5 pasos breves "
+    "aceite y salsas con gramos si aportan calorias; sal, especias y hierbas no van en la "
+    "lista, solo en los pasos) y 3-5 pasos breves "
     "en imperativo. Ajusta los gramos de los ingredientes para cuadrar los macros."
 )
 
@@ -77,8 +79,109 @@ def remaining_budget(target: dict, fixed_meals: list) -> dict:
     return {key: target[key] - consumed[key] for key in MACRO_KEYS}
 
 
-def _resolve_ingredient(food_item: str, quantity_grams: float) -> dict:
-    match = find_matching_food(food_item)
+PICK_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "picks": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "ingredient": {"type": "string"},
+                    "product_id": {"type": ["integer", "null"]},
+                },
+                "required": ["ingredient", "product_id"],
+                "additionalProperties": False,
+            },
+        }
+    },
+    "required": ["picks"],
+    "additionalProperties": False,
+}
+
+
+def _call_agent_for_picks(candidates: dict[str, list[dict]]) -> dict:
+    AGENT_CWD.mkdir(parents=True, exist_ok=True)
+    options = ClaudeAgentOptions(
+        system_prompt=(
+            "Emparejas ingredientes de recetas con productos de un catalogo de supermercado. "
+            "Para cada ingrediente elige el product_id que es ese mismo alimento en el estado "
+            "en que se pesa (en crudo, salvo que el ingrediente diga cocido, en conserva, etc.; "
+            "las kcal por 100 g ayudan a distinguirlo). Si ningun candidato es ese alimento, null."
+        ),
+        max_turns=2,
+        cwd=str(AGENT_CWD),
+        setting_sources=[],
+        allowed_tools=[],
+        output_format={"type": "json_schema", "schema": PICK_SCHEMA},
+    )
+    lines = []
+    for name, foods in candidates.items():
+        lines.append(f"Ingrediente: {name}")
+        lines += [
+            f"  - id {f['id']}: {f['name']} ({round(f['kcal_100g'])} kcal, P {f['protein_100g']:g}, "
+            f"H {f['carbs_100g']:g}, G {f['fat_100g']:g} por 100 g)"
+            for f in foods
+        ]
+    prompt = "\n".join(lines)
+
+    async def _run() -> dict:
+        messages = query(prompt=prompt, options=options)
+        try:
+            async for message in messages:
+                if isinstance(message, ResultMessage):
+                    if message.is_error or message.structured_output is None:
+                        raise RuntimeError(f"Emparejado fallido: {message.result}")
+                    return message.structured_output
+            raise RuntimeError("Sin respuesta del agente")
+        finally:
+            await messages.aclose()
+
+    return anyio.run(_run)
+
+
+_PICKED: dict[str, dict | None] = {}
+
+
+def resolve_names(names: list[str]) -> dict[str, dict | None]:
+    """Catalogue product for each ingredient name.
+
+    Reviewed aliases win. Otherwise Claude picks among the closest products (similarity alone
+    confuses «skyr» with «sidra» or raw rice with cooked). Picks are remembered while the app runs.
+    """
+    result: dict[str, dict | None] = {}
+    pending: dict[str, list[dict]] = {}
+    with get_connection() as conn, conn.cursor() as cur:
+        for name in dict.fromkeys(names):
+            key = name.strip().lower()
+            if key in _PICKED:
+                result[name] = _PICKED[key]
+                continue
+            food = alias_food_with_cursor(cur, name)
+            if food is not None:
+                result[name] = food
+                continue
+            candidates = candidate_foods_with_cursor(cur, name)
+            if candidates:
+                pending[name] = candidates
+            else:
+                result[name] = None
+    if pending:
+        picks = {p["ingredient"]: p["product_id"] for p in _call_agent_for_picks(pending)["picks"]}
+        for name, candidates in pending.items():
+            by_id = {f["id"]: f for f in candidates}
+            food = by_id.get(picks.get(name))
+            _PICKED[name.strip().lower()] = food
+            result[name] = food
+    return result
+
+
+def _ingredient_names(proposals: list[dict]) -> list[str]:
+    return [i["food_item"] for proposal in proposals for i in proposal.get("ingredients", [proposal])]
+
+
+def _resolve_ingredient(food_item: str, quantity_grams: float, foods: dict | None = None) -> dict:
+    match = foods.get(food_item) if foods is not None else find_matching_food(food_item)
     if match is None:
         return {
             "food_item": food_item,
@@ -95,6 +198,7 @@ def _resolve_ingredient(food_item: str, quantity_grams: float) -> dict:
         "food_item": food_item,
         "quantity_grams": quantity_grams,
         "matched_food_id": match["id"],
+        "product": match.get("name"),
         "verified": True,
         "kcal": match["kcal_100g"] * factor,
         "protein_g": match["protein_100g"] * factor,
@@ -103,7 +207,7 @@ def _resolve_ingredient(food_item: str, quantity_grams: float) -> dict:
     }
 
 
-def _resolve_meal(meal_name: str, proposal: dict) -> dict:
+def _resolve_meal(meal_name: str, proposal: dict, foods: dict | None = None) -> dict:
     """A dish ({title, minutes, ingredients, steps}) or a single food ({food_item, quantity_grams}).
 
     Macros always come from the catalogue, ingredient by ingredient; the meal adds them up.
@@ -115,7 +219,7 @@ def _resolve_meal(meal_name: str, proposal: dict) -> dict:
         raw = [{"food_item": proposal["food_item"], "quantity_grams": proposal["quantity_grams"]}]
         title = proposal["food_item"]
     ingredients = [
-        {**_resolve_ingredient(i["food_item"], i["quantity_grams"]), "fixed": bool(i.get("fixed"))}
+        {**_resolve_ingredient(i["food_item"], i["quantity_grams"], foods), "fixed": bool(i.get("fixed"))}
         for i in raw
     ]
     meal = {
@@ -187,6 +291,16 @@ def fine_tune(meals: list, target: dict, passes: int = 40) -> list:
     return tuned
 
 
+def _unmatched(meals: list) -> list[str]:
+    """Ingredients (other than a craving) with no catalogue product: they would count as 0."""
+    return [
+        i["food_item"]
+        for m in meals
+        for i in m.get("ingredients", [])
+        if not i["verified"] and not i.get("fixed")
+    ]
+
+
 def _day_totals(meals: list) -> dict:
     return {key: sum(meal[key] for meal in meals) for key in MACRO_KEYS}
 
@@ -207,7 +321,9 @@ def _enforce_fixed(proposal: dict, item: dict) -> dict:
     name = item["food_item"].strip().lower()
     ingredients = [dict(i) for i in proposal.get("ingredients", [])]
     for ingredient in ingredients:
-        if ingredient["food_item"].strip().lower() == name:
+        # «Chocolate negro» and «Chocolate negro 70%» are the same craving: never add it twice.
+        other = ingredient["food_item"].strip().lower()
+        if other == name or name in other or other in name:
             ingredient["quantity_grams"] = item["quantity_grams"]
             ingredient["fixed"] = True
             break
@@ -289,21 +405,31 @@ def generate_day(
     """A day of dishes. fixed = {meal: {food_item, quantity_grams}} goes inside that meal's dish as is."""
     fixed = fixed or {}
     note = ""
+    substitution_asked = False
     meals: list = []
     totals: dict = {}
     for attempt in range(1, MAX_ATTEMPTS + 1):
         proposal = _call_agent_for_day(target, goal, hints, note, meal_names, fixed)
         for meal_name, item in fixed.items():
             proposal[meal_name] = _enforce_fixed(proposal[meal_name], item)
-        meals = fine_tune([_resolve_meal(name, proposal[name]) for name in meal_names], target)
+        foods = resolve_names(_ingredient_names([proposal[name] for name in meal_names]))
+        meals = fine_tune([_resolve_meal(name, proposal[name], foods) for name in meal_names], target)
         totals = _day_totals(meals)
-        if within_tolerance(totals, target):
+        missing = _unmatched(meals)
+        ok = within_tolerance(totals, target)
+        # One extra try to swap ingredients the catalogue lacks (they would add no macros).
+        if ok and (not missing or substitution_asked or attempt == MAX_ATTEMPTS):
             return {"meals": meals, "totals": totals, "within_tolerance": True, "attempts": attempt}
-        note = (
-            f"Tu propuesta anterior dio como resultado real {json.dumps(totals, ensure_ascii=False)}, "
-            f"que no cuadra con el objetivo dentro de un 5%. Ajusta los gramos de los ingredientes "
-            f"para acercarte mas.\n"
-        )
+        note = ""
+        if not ok:
+            note += (
+                f"Tu propuesta anterior dio como resultado real {json.dumps(totals, ensure_ascii=False)}, "
+                f"que no cuadra con el objetivo dentro de un 5%. Ajusta los gramos de los ingredientes "
+                f"para acercarte mas.\n"
+            )
+        if missing:
+            substitution_asked = True
+            note += f"No estan en el catalogo del supermercado: {', '.join(missing)}. Cambialos por otros.\n"
     return {"meals": meals, "totals": totals, "within_tolerance": False, "attempts": MAX_ATTEMPTS}
 
 
@@ -359,7 +485,8 @@ def generate_single_meal(meal_name: str, budget: dict, goal: str, hint: str) -> 
     meal: dict = {}
     for attempt in range(1, MAX_ATTEMPTS + 1):
         proposal = _call_agent_for_meal(meal_name, budget, goal, hint, note)
-        meal = fine_tune([_resolve_meal(meal_name, proposal)], budget)[0]
+        foods = resolve_names(_ingredient_names([proposal]))
+        meal = fine_tune([_resolve_meal(meal_name, proposal, foods)], budget)[0]
         if within_tolerance({key: meal[key] for key in MACRO_KEYS}, budget):
             meal["within_tolerance"] = True
             meal["attempts"] = attempt

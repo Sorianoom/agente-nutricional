@@ -6,6 +6,12 @@ from app.main import app
 client = TestClient(app)
 
 
+def _patch_foods(monkeypatch, find):
+    """Catalogue lookups in tests: by name, without the database or Claude picking products."""
+    monkeypatch.setattr("app.diet_generator.find_matching_food", find)
+    monkeypatch.setattr("app.diet_generator.resolve_names", lambda names: {n: find(n) for n in names})
+
+
 def _seed_profile():
     with get_connection() as conn, conn.cursor() as cur:
         cur.execute(
@@ -132,8 +138,8 @@ def test_post_antojo_rejects_craving_that_exceeds_target_without_calling_agent(m
             "method_label": "real",
         },
     )
-    monkeypatch.setattr(
-        "app.diet_generator.find_matching_food",
+    _patch_foods(
+        monkeypatch,
         lambda name: {
             "id": 1,
             "name": name,

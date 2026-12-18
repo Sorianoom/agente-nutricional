@@ -3,7 +3,7 @@
   <p class="dish-title"><strong>{{ meal.title or meal.food_item }}</strong>{% if meal.minutes %}<span class="muted"> · {{ meal.minutes }} min</span>{% endif %}</p>
   <ul class="dish-ings">
     {% for item in meal.ingredients or [meal] %}
-    <li><span>{{ item.food_item }}{% if item.fixed %} <span class="badge good">antojo</span>{% endif %}</span><span class="muted">{{ item.quantity_grams | round | int }} g{% if not item.verified %} · <span class="warn" title="No está en el catálogo: no suma macros">sin datos</span>{% endif %}</span></li>
+    <li><span{% if item.product %} title="{{ item.product }}"{% endif %}>{{ item.food_item }}{% if item.fixed %} <span class="badge good">antojo</span>{% endif %}</span><span class="muted">{{ item.quantity_grams | round | int }} g{% if not item.verified %} · <span class="warn" title="No está en el catálogo: no suma macros">sin datos</span>{% endif %}</span></li>
     {% endfor %}
   </ul>
   <p class="muted small">{{ "%.0f" | format(meal.kcal) }} kcal · P {{ "%.0f" | format(meal.protein_g) }} g · H {{ "%.0f" | format(meal.carbs_g) }} g · G {{ "%.0f" | format(meal.fat_g) }} g</p>
