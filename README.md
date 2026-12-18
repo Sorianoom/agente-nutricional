@@ -1,0 +1,113 @@
+# 🍏 Nutri: personal nutrition app with Claude agents
+
+[![CI](https://github.com/Sorianoom/agente-nutricional/actions/workflows/ci.yml/badge.svg)](https://github.com/Sorianoom/agente-nutricional/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
+![Claude Agent SDK](https://img.shields.io/badge/Claude-Agent%20SDK-D97757?logo=anthropic&logoColor=white)
+
+**English** · [Español](README.es.md)
+
+Nutri turns a nutritionist's PDF plans and your body measurements into a daily tool. It shows what you have eaten against your target, generates full days that match your macros within ±5 %, compensates over the next days when you go over, and lets you talk to **Nutri**, a chat agent that reads your real data through its own tools and asks before writing anything.
+
+It is a personal project I use every day. The interface is in Spanish; the code and docs are in English.
+
+<p align="center">
+  <img src="docs/img/desktop-hoy.png" alt="Today screen on desktop: calorie and macro rings, today's meals and quick logging" width="72%">
+  &nbsp;
+  <img src="docs/img/mobile-hoy.png" alt="Today screen on mobile" width="21%">
+</p>
+<p align="center">
+  <img src="docs/img/desktop-evolucion.png" alt="Progress screen: weight with a moving average, body fat and weekly calories against the target" width="72%">
+  &nbsp;
+  <img src="docs/img/mobile-evolucion.png" alt="Progress screen on mobile" width="21%">
+</p>
+
+<sub>All screenshots use the fictional demo data (`scripts/demo_data.py`).</sub>
+
+## Features
+
+- **Today:** calorie and macro rings (eaten vs. target, compensation included), today's meals and quick logging.
+- **Macro targets:** a deterministic TDEE from real weight changes and intake, plus an optional recommendation from Claude with a short explanation.
+- **Diet generator:** a full day (4 meals) or a single meal, each one a dish of 2-6 catalogue ingredients with a quick and a full recipe. It is only accepted when every macro is within ±5 % of the target, with up to 5 attempts. Recipes are saved, including those of the nutritionist's plans.
+- **Multi-day compensation:** closing a day above or below the target spreads the difference over the next 3 days.
+- **Cravings and corrections:** fits a craving into a dish with its exact grams and rebalances the rest of the day (an impossible one is rejected without calling Claude) and lets you fix the last closed day.
+- **Nutri chat:** streamed answers, saved conversations and its own tools. Write actions are only proposed; you confirm them with a button.
+- **Progress:** weight with a 3-point moving average, body fat, average kcal per logged day each week, and each nutritionist plan as its average day.
+- **Data in:** the nutritionist's diet PDFs and body-composition PDFs, plus a food catalogue synced from a public Mercadona API with reviewed aliases.
+- **Installable PWA** with an offline page, a desktop sidebar and a mobile tab bar. It can also run embedded in another app (`?embed=1`).
+
+## Architecture
+
+```mermaid
+flowchart LR
+    user([Browser / installed PWA]) -->|HTMX + SSE| api[FastAPI + Jinja2]
+
+    subgraph app [Nutri app]
+        api --> core[Deterministic core<br/>TDEE · tolerance · compensation]
+        api --> agents[Agent SDK calls<br/>macro advice · diet generator]
+        api --> chat[Nutri chat agent]
+        chat --> tools[In-process MCP tools<br/>profile · today · history<br/>progress · food search · propose meal]
+    end
+
+    core --> db[(PostgreSQL)]
+    tools --> db
+    agents --> claude{{Claude}}
+    chat --> claude
+
+    pdfs[/Nutritionist and<br/>body-composition PDFs/] -->|ingest scripts| db
+    catalog[/Mercadona catalogue API/] -->|sync_foods| db
+```
+
+| Layer | What it does |
+|---|---|
+| `app/main.py` | Routes and server-rendered pages (Jinja2 + HTMX, Chart.js for the charts). |
+| `app/macros.py`, `app/compensation.py` | The deterministic core: real TDEE, ±5 % tolerance and multi-day compensation. No AI involved. |
+| `app/agent_macros.py`, `app/diet_generator.py` | One-shot Agent SDK calls with a JSON schema as output. |
+| `app/chat.py`, `app/nutri_tools.py` | The Nutri chat: streaming over SSE, conversations in Postgres and tools served as an in-process MCP server. |
+| `scripts/` | PDF ingestion, catalogue sync, food matching and the demo data. |
+| `db/migrations/` | Versioned SQL migrations, applied at startup. |
+
+## Design decisions
+
+- **Numbers come from code, not from the model.** Targets, totals, tolerance and compensation are computed deterministically. Claude proposes meals and explains, and the app checks the result: a generated day that misses the ±5 % tolerance is retried, never shown as valid.
+- **Claude Agent SDK on a subscription, configured for low cost.** Each call loads no project settings (`setting_sources=[]`), gets no built-in tools, has a small `max_turns` and, where possible, a JSON schema as `output_format`, so it cannot wander off and its output needs no parsing.
+- **Custom tools with a human in the loop.** The chat only has read tools plus `proponer_comida`, which does not save anything: it creates a pending action that you confirm or dismiss in the UI.
+- **Cheap answers before the model.** Requests that can be settled by arithmetic (for example, a craving that cannot fit what is left today) never call Claude.
+- **Tests never call Claude.** The Agent SDK is mocked in the 100+ pytest tests, and CI (ruff, format check and pytest against a real Postgres) runs on every push.
+
+## Run it locally
+
+Requirements: [uv](https://docs.astral.sh/uv/), Docker, and Claude Code credentials for the AI features (everything else works without them).
+
+```bash
+git clone https://github.com/Sorianoom/agente-nutricional.git
+cd agente-nutricional
+cp .env.example .env              # set CLAUDE_CREDENTIALS_PATH (see .env.example);
+                                  # /dev/null works if you skip the AI features
+docker compose up -d postgres     # PostgreSQL 16 on localhost:5432
+uv sync
+
+# Create a demo database with a fictional user (nothing here calls Claude)
+docker compose exec postgres createdb -U nutricion nutricion_demo
+POSTGRES_DB=nutricion_demo uv run python -m scripts.demo_data
+
+POSTGRES_DB=nutricion_demo uv run uvicorn app.main:app --reload
+```
+
+Open http://localhost:8000. To run the whole stack in Docker instead, use `docker compose up --build`.
+
+Tests and linting:
+
+```bash
+uv run pytest -q
+uv run ruff check . && uv run ruff format --check .
+```
+
+## Project status
+
+The core app, the chat, the redesign and dishes with recipes are done. Next: recipes in the chat, photo-to-macros, a weekly shopping list, a weekly summary and a streak counter. The plan with every milestone and its acceptance test is in [`PLAN.md`](PLAN.md).
+
+---
+
+Built by [Mario Soriano](https://github.com/Sorianoom). Nutri gives guidance based on your data; it does not replace a health professional.
