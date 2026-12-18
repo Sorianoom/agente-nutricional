@@ -3,7 +3,7 @@
 ## Contexto
 
 Programa nutricional personal (usuario único) para sustituir el seguimiento con
-nutricionista tras una fase de definición (16kg perdidos). El proyecto se
+nutricionista tras una fase de definición. El proyecto se
 decompuso en 4 subsistemas secuenciales:
 
 1. **Fundamentos** (este documento) — datos de alimentos + histórico + esqueleto web

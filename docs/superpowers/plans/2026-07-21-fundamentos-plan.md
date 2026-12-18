@@ -16,7 +16,7 @@
 - Modelo por defecto para llamadas a Claude: `claude-opus-4-8`.
 - `requirements.txt` sin pines de versión (proyecto personal de un usuario, sin CI que dependa de reproducibilidad exacta).
 - El puerto de Postgres se expone solo en `127.0.0.1` (no accesible desde la red Tailscale); el puerto de la app (8000) sí queda abierto para acceso remoto vía Tailscale.
-- Todo el código vive en `D:\homeMario\AgenteNutricional` (git ya inicializado).
+- Todo el código vive en la raíz del repositorio (git ya inicializado).
 
 ---
 

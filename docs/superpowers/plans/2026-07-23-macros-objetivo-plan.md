@@ -14,7 +14,7 @@
 - El cálculo con IA nunca se dispara automáticamente al cargar una página — solo por acción explícita del usuario (botón), para no gastar cuota de la suscripción sin necesidad.
 - `db/schema.sql` pasa a ser completamente idempotente (`CREATE TABLE IF NOT EXISTS` en todas las tablas, no solo las nuevas) para poder aplicarse repetidamente tanto en tests como, manualmente, sobre la base de datos real ya poblada (nunca se usa `docker compose down -v` para aplicar cambios de esquema — eso destruiría el histórico real).
 - Perfil de usuario: fila única (`id = 1` fijo, `CHECK (id = 1)`), guardada vía upsert.
-- Todo el código vive en `D:\homeMario\AgenteNutricional`.
+- Todo el código vive en la raíz del repositorio.
 
 ---
 

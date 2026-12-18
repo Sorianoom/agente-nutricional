@@ -15,7 +15,7 @@
 - El cálculo con IA (macros objetivo del Subsistema 2) y la generación de dietas de este subsistema nunca se disparan automáticamente — solo por acción explícita del usuario.
 - ±5% de margen de tolerancia en las 4 magnitudes (kcal, proteína, carbos, grasa), con reintento interno (máx. 5 intentos) antes de rendirse. Nunca se puede guardar un día fuera de margen, ni desde el cliente ni si la petición llega igual al backend.
 - La dieta generada no se persiste hasta que el usuario pulsa explícitamente "Guardar este día como comido".
-- Todo el código vive en `D:\homeMario\AgenteNutricional`.
+- Todo el código vive en la raíz del repositorio.
 
 ---
 

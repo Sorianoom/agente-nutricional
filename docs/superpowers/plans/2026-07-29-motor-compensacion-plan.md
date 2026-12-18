@@ -19,7 +19,7 @@ de diseño del Subsistema 4 en la spec.
   cual, no se reinventan.
 - La compensación se calcula **una sola vez por día**, al cerrarlo — nunca en cada registro
   ad-hoc individual ni en cada cálculo de macros (`/macros` recalcula en cada visita).
-- Todo el código vive en `D:\homeMario\AgenteNutricional`.
+- Todo el código vive en la raíz del repositorio.
 
 ---
 
