@@ -9,6 +9,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
+from app import recipes
 from app.agent_macros import compute_agent_macro_target
 from app.compensation import (
     apply_pending_compensation,
@@ -546,6 +547,11 @@ def generar_dieta_generate(
 
 
 def _meal_from_form_fields(form: dict, meal_name: str) -> dict:
+    # Dishes travel as one JSON field (ingredients, steps…); single foods as separate fields.
+    if form.get(f"meal_{meal_name}_json"):
+        meal = json.loads(form[f"meal_{meal_name}_json"])
+        meal["meal_name"] = meal_name
+        return meal
     return {
         "meal_name": meal_name,
         "food_item": form[f"meal_{meal_name}_food_item"],
@@ -624,13 +630,18 @@ def save_generated_day(meals: list) -> int:
                 (
                     diet_version_id,
                     meal["meal_name"],
-                    meal["food_item"],
-                    meal["quantity_grams"],
-                    meal["matched_food_id"],
+                    item["food_item"],
+                    item["quantity_grams"],
+                    item["matched_food_id"],
                 )
                 for meal in meals
+                for item in meal.get("ingredients") or [meal]
             ],
         )
+    for meal in meals:
+        if meal.get("steps"):
+            recipe_id = recipes.save_recipe(meal["title"], meal.get("minutes"), meal["steps"])
+            recipes.link_meal(diet_version_id, "dia", meal["meal_name"], recipe_id)
     return diet_version_id
 
 
@@ -802,10 +813,10 @@ def antojo_fit(
             )
         )
 
-    remaining_names = tuple(name for name in MEAL_NAMES if name != craving_meal_name)
-    rest_of_day = generate_day(budget, goal, {}, meal_names=remaining_names)
-
-    all_meals = sorted([craving_meal] + rest_of_day["meals"], key=lambda m: MEAL_NAMES.index(m["meal_name"]))
+    # The craving goes inside a dish of its meal; the whole day is rebuilt around it.
+    craving = {"food_item": craving_food_item, "quantity_grams": craving_quantity_grams}
+    day = generate_day(macro_target, goal, {}, fixed={craving_meal_name: craving})
+    all_meals = day["meals"]
     totals = _day_totals(all_meals)
     result = {
         "meals": all_meals,
@@ -944,7 +955,14 @@ def get_plan_day(day: date) -> dict | None:
             {"food": food, "grams": float(grams), "kcal": round(float(kcal)) if kcal is not None else None}
         )
     kcal = sum(item["kcal"] or 0 for items in meals.values() for item in items)
-    return {"day_number": day.weekday() + 1, "plan_from": version[1], "meals": meals, "kcal": round(kcal)}
+    return {
+        "day_number": day.weekday() + 1,
+        "plan_from": version[1],
+        "meals": meals,
+        "kcal": round(kcal),
+        "version_id": version[0],
+        "day_label": label,
+    }
 
 
 def _ring(value: float, target: float | None) -> dict:
@@ -990,7 +1008,23 @@ def get_today_view(today: date | None = None) -> dict:
         "compensation": get_active_compensation(),
         "plan": get_plan_day(today),
         "meal_names": HOY_MEALS,
+        "recipes_today": get_recipes_for_day(today),
     }
+
+
+def get_recipes_for_day(day: date) -> dict[str, int]:
+    """Recipe of each meal of the days generated (and saved) for that date."""
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+                SELECT mr.meal_name, mr.recipe_id FROM meal_recipes mr
+                JOIN diet_versions dv ON dv.id = mr.diet_version_id
+                WHERE dv.source_pdf_filename = 'generado' AND dv.valid_from = %s
+                ORDER BY dv.id
+                """,
+            (day,),
+        )
+        return {meal: recipe_id for meal, recipe_id in cur.fetchall()}
 
 
 def _greeting() -> str:
@@ -1045,6 +1079,87 @@ def mas(request: Request):
 
 
 # Registered last: app.chat imports helpers from this module lazily.
+def _recipe_page(request: Request, **context) -> HTMLResponse:
+    return HTMLResponse(templates.get_template("receta.html").render({"request": request, **context}))
+
+
+def _recipe_ingredients(recipe_id: int) -> list[dict]:
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            "SELECT diet_version_id, day_label, meal_name FROM meal_recipes WHERE recipe_id = %s LIMIT 1",
+            (recipe_id,),
+        )
+        link = cur.fetchone()
+    return recipes.meal_ingredients(*link) if link else []
+
+
+@app.get("/receta/{recipe_id}")
+def receta(request: Request, recipe_id: int):
+    recipe = recipes.get_recipe(recipe_id)
+    if recipe is None:
+        raise HTTPException(status_code=404, detail="Receta no encontrada")
+    return _recipe_page(request, recipe=recipe, ingredients=_recipe_ingredients(recipe_id))
+
+
+@app.get("/receta/comida/{diet_version_id}/{day_label}/{meal_name}")
+def receta_de_comida(request: Request, diet_version_id: int, day_label: str, meal_name: str):
+    """Recipe for a meal of a saved day or of the nutritionist's plan; made on first visit."""
+    recipe_id = recipes.meal_recipe_id(diet_version_id, day_label, meal_name)
+    if recipe_id is not None:
+        return RedirectResponse(f"/receta/{recipe_id}", status_code=303)
+    ingredients = recipes.meal_ingredients(diet_version_id, day_label, meal_name)
+    if not ingredients:
+        raise HTTPException(status_code=404, detail="Comida no encontrada")
+    return _recipe_page(
+        request,
+        recipe=None,
+        ingredients=ingredients,
+        meal_name=meal_name,
+        create_url=f"/receta/comida/{diet_version_id}/{day_label}/{meal_name}",
+    )
+
+
+@app.post("/receta/comida/{diet_version_id}/{day_label}/{meal_name}")
+async def receta_de_comida_crear(request: Request, diet_version_id: int, day_label: str, meal_name: str):
+    recipe_id = recipes.meal_recipe_id(diet_version_id, day_label, meal_name)
+    if recipe_id is None:
+        ingredients = recipes.meal_ingredients(diet_version_id, day_label, meal_name)
+        if not ingredients:
+            raise HTTPException(status_code=404, detail="Comida no encontrada")
+        quick = await anyio.to_thread.run_sync(recipes.quick_recipe, meal_name, ingredients)
+        recipe_id = recipes.save_recipe(quick["title"], quick.get("minutes"), quick["steps"])
+        recipes.link_meal(diet_version_id, day_label, meal_name, recipe_id)
+    response = HTMLResponse("")
+    response.headers["HX-Redirect"] = f"/receta/{recipe_id}"
+    return response
+
+
+@app.post("/receta/{recipe_id}/completa")
+async def receta_completa_guardada(request: Request, recipe_id: int):
+    recipe = recipes.get_recipe(recipe_id)
+    if recipe is None:
+        raise HTTPException(status_code=404, detail="Receta no encontrada")
+    full = recipe["full"]
+    if full is None:
+        ingredients = _recipe_ingredients(recipe_id)
+        full = await anyio.to_thread.run_sync(
+            recipes.full_recipe, recipe["title"], ingredients, recipe["steps"]
+        )
+        recipes.save_full(recipe_id, full)
+    return HTMLResponse(templates.get_template("_recipe_full.html").render({"full": full}))
+
+
+@app.post("/receta/completa")
+async def receta_completa(request: Request):
+    """Full recipe for a dish not saved yet (Generar dieta, Antojo): nothing is stored."""
+    form = await request.form()
+    dish = json.loads(form["dish"])
+    full = await anyio.to_thread.run_sync(
+        recipes.full_recipe, dish["title"], dish["ingredients"], dish.get("steps") or []
+    )
+    return HTMLResponse(templates.get_template("_recipe_full.html").render({"full": full}))
+
+
 from app.chat import router as chat_router  # noqa: E402
 
 app.include_router(chat_router)

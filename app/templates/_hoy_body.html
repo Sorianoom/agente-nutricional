@@ -52,7 +52,7 @@
       <div class="meal">
         <div class="meal-head">
           <span class="meal-name">{{ name | capitalize }}</span>
-          <span class="muted">{{ meal_kcal[name] ~ ' kcal' if meals[name] else 'Sin registrar' }}</span>
+          <span class="muted">{% if recipes_today.get(name) %}<a href="/receta/{{ recipes_today[name] }}">Receta</a> · {% endif %}{{ meal_kcal[name] ~ ' kcal' if meals[name] else 'Sin registrar' }}</span>
         </div>
         {% if meals[name] %}
         <ul>
@@ -89,7 +89,7 @@
         {% if plan.kcal %}<span class="muted">{{ plan.kcal }} kcal</span>{% endif %}
       </summary>
       {% for meal, items in plan.meals.items() %}
-      <h3>{{ meal | capitalize }}</h3>
+      <h3>{{ meal | capitalize }} <a class="recipe-link" href="/receta/comida/{{ plan.version_id }}/{{ plan.day_label }}/{{ meal }}">Receta</a></h3>
       <ul>{% for item in items %}<li><span>{{ item.food }}</span><span class="muted">{{ item.grams | round | int }} g</span></li>{% endfor %}</ul>
       {% endfor %}
       <p class="muted small">Plan del {{ plan.plan_from.strftime("%d/%m/%Y") }}. Día 1 = lunes.</p>

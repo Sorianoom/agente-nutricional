@@ -19,7 +19,7 @@ MAX_ATTEMPTS = 5
 # repo, que si no multiplican por ~9x los tokens de cada llamada.
 AGENT_CWD = Path(tempfile.gettempdir()) / "agentenutricional_diet_generator"
 
-MEAL_PROPOSAL_SCHEMA = {
+INGREDIENT_SCHEMA = {
     "type": "object",
     "properties": {
         "food_item": {"type": "string"},
@@ -28,6 +28,26 @@ MEAL_PROPOSAL_SCHEMA = {
     "required": ["food_item", "quantity_grams"],
     "additionalProperties": False,
 }
+
+# A meal is a real dish: a few ingredients with grams plus a quick recipe.
+MEAL_PROPOSAL_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "title": {"type": "string"},
+        "minutes": {"type": "integer"},
+        "ingredients": {"type": "array", "items": INGREDIENT_SCHEMA, "minItems": 1, "maxItems": 8},
+        "steps": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 6},
+    },
+    "required": ["title", "minutes", "ingredients", "steps"],
+    "additionalProperties": False,
+}
+
+DISH_RULES = (
+    "Cada comida es un plato real y cocinable: titulo corto, minutos de preparacion, "
+    "2-6 ingredientes (nombre de producto de supermercado espanol y gramos en crudo; "
+    "aceite, salsas y condimentos con gramos si aportan calorias) y 3-5 pasos breves "
+    "en imperativo. Ajusta los gramos de los ingredientes para cuadrar los macros."
+)
 
 
 def _build_day_schema(meal_names: tuple) -> dict:
@@ -57,13 +77,10 @@ def remaining_budget(target: dict, fixed_meals: list) -> dict:
     return {key: target[key] - consumed[key] for key in MACRO_KEYS}
 
 
-def _resolve_meal(meal_name: str, proposal: dict) -> dict:
-    food_item = proposal["food_item"]
-    quantity_grams = proposal["quantity_grams"]
+def _resolve_ingredient(food_item: str, quantity_grams: float) -> dict:
     match = find_matching_food(food_item)
     if match is None:
         return {
-            "meal_name": meal_name,
             "food_item": food_item,
             "quantity_grams": quantity_grams,
             "matched_food_id": None,
@@ -75,7 +92,6 @@ def _resolve_meal(meal_name: str, proposal: dict) -> dict:
         }
     factor = quantity_grams / 100.0
     return {
-        "meal_name": meal_name,
         "food_item": food_item,
         "quantity_grams": quantity_grams,
         "matched_food_id": match["id"],
@@ -87,12 +103,126 @@ def _resolve_meal(meal_name: str, proposal: dict) -> dict:
     }
 
 
+def _resolve_meal(meal_name: str, proposal: dict) -> dict:
+    """A dish ({title, minutes, ingredients, steps}) or a single food ({food_item, quantity_grams}).
+
+    Macros always come from the catalogue, ingredient by ingredient; the meal adds them up.
+    """
+    if "ingredients" in proposal:
+        raw = proposal["ingredients"]
+        title = proposal.get("title") or ", ".join(i["food_item"] for i in raw)
+    else:
+        raw = [{"food_item": proposal["food_item"], "quantity_grams": proposal["quantity_grams"]}]
+        title = proposal["food_item"]
+    ingredients = [
+        {**_resolve_ingredient(i["food_item"], i["quantity_grams"]), "fixed": bool(i.get("fixed"))}
+        for i in raw
+    ]
+    meal = {
+        "meal_name": meal_name,
+        "title": title,
+        "minutes": proposal.get("minutes"),
+        "steps": list(proposal.get("steps") or []),
+        "ingredients": ingredients,
+        # Kept for single-food views and older callers.
+        "food_item": title,
+        "quantity_grams": sum(i["quantity_grams"] for i in ingredients),
+        "matched_food_id": ingredients[0]["matched_food_id"] if len(ingredients) == 1 else None,
+        "verified": all(i["verified"] for i in ingredients),
+    }
+    meal.update({key: sum(i[key] for i in ingredients) for key in MACRO_KEYS})
+    return meal
+
+
+def _round_grams(grams: float) -> float:
+    return float(round(grams / 5) * 5) if grams >= 50 else float(round(grams))
+
+
+def fine_tune(meals: list, target: dict, passes: int = 40) -> list:
+    """Adjust the grams of the dishes' ingredients so the day hits the target macros.
+
+    Claude picks the dishes and rough amounts; this does the arithmetic it is bad at. Each tunable
+    ingredient (in the catalogue and not fixed, like a craving) moves within 50-160 % of Claude's
+    amount, minimising the squared relative error of kcal, protein, carbs and fat (coordinate descent).
+    """
+    per_gram = {}
+    tunable = []
+    for m, meal in enumerate(meals):
+        for i, ing in enumerate(meal.get("ingredients") or []):
+            if ing.get("verified") and not ing.get("fixed") and ing["quantity_grams"] > 0:
+                per_gram[(m, i)] = {k: ing[k] / ing["quantity_grams"] for k in MACRO_KEYS}
+                tunable.append((m, i, ing["quantity_grams"]))
+    if not tunable:
+        return meals
+    grams = {(m, i): g for m, i, g in tunable}
+    weights = {k: 1 / (target[k] ** 2) if target[k] else 0 for k in MACRO_KEYS}
+    totals = _day_totals(meals)
+    for _ in range(passes):
+        for m, i, g0 in tunable:
+            rate = per_gram[(m, i)]
+            rest = {k: totals[k] - rate[k] * grams[(m, i)] for k in MACRO_KEYS}
+            num = sum(weights[k] * (target[k] - rest[k]) * rate[k] for k in MACRO_KEYS)
+            den = sum(weights[k] * rate[k] ** 2 for k in MACRO_KEYS)
+            if den == 0:
+                continue
+            new = min(max(num / den, 0.5 * g0), 1.6 * g0)
+            totals = {k: rest[k] + rate[k] * new for k in MACRO_KEYS}
+            grams[(m, i)] = new
+    tuned = []
+    for m, meal in enumerate(meals):
+        ingredients = []
+        for i, ing in enumerate(meal.get("ingredients") or []):
+            if (m, i) in grams:
+                g = _round_grams(grams[(m, i)])
+                ing = {**ing, "quantity_grams": g, **{k: per_gram[(m, i)][k] * g for k in MACRO_KEYS}}
+            ingredients.append(ing)
+        if meal.get("ingredients"):
+            meal = {
+                **meal,
+                "ingredients": ingredients,
+                "quantity_grams": sum(i["quantity_grams"] for i in ingredients),
+                **{k: sum(i[k] for i in ingredients) for k in MACRO_KEYS},
+            }
+        tuned.append(meal)
+    return tuned
+
+
 def _day_totals(meals: list) -> dict:
     return {key: sum(meal[key] for meal in meals) for key in MACRO_KEYS}
 
 
+def _fixed_text(fixed: dict | None) -> str:
+    if not fixed:
+        return ""
+    lines = [
+        f"- En {meal}: incluye {item['food_item']} ({round(float(item['quantity_grams']))} g, "
+        "estos gramos no se cambian) dentro de un plato que lo acompane bien"
+        for meal, item in fixed.items()
+    ]
+    return "Obligatorio (antojo del usuario):\n" + "\n".join(lines) + "\n"
+
+
+def _enforce_fixed(proposal: dict, item: dict) -> dict:
+    """Make sure the dish has the fixed item with its exact grams, whatever Claude did with it."""
+    name = item["food_item"].strip().lower()
+    ingredients = [dict(i) for i in proposal.get("ingredients", [])]
+    for ingredient in ingredients:
+        if ingredient["food_item"].strip().lower() == name:
+            ingredient["quantity_grams"] = item["quantity_grams"]
+            ingredient["fixed"] = True
+            break
+    else:
+        ingredients.insert(0, {**item, "fixed": True})
+    return {**proposal, "ingredients": ingredients}
+
+
 def _call_agent_for_day(
-    target: dict, goal: str, hints: dict, previous_attempt_note: str, meal_names: tuple = MEAL_NAMES
+    target: dict,
+    goal: str,
+    hints: dict,
+    previous_attempt_note: str,
+    meal_names: tuple = MEAL_NAMES,
+    fixed: dict | None = None,
 ) -> dict:
     AGENT_CWD.mkdir(parents=True, exist_ok=True)
     options = ClaudeAgentOptions(
@@ -100,7 +230,7 @@ def _call_agent_for_day(
             "Eres un asistente de nutricion que compone dietas variadas y "
             "realistas con productos de supermercado espanol. Ajusta las "
             "cantidades en gramos para acercarte lo maximo posible a las "
-            "kcal y macros objetivo indicadas."
+            "kcal y macros objetivo indicadas. " + DISH_RULES
         ),
         max_turns=3,
         cwd=str(AGENT_CWD),
@@ -119,9 +249,9 @@ def _call_agent_for_day(
         f"Objetivo del usuario: {goal}\n"
         f"Alimentos a evitar: {', '.join(EXCLUDED_FOODS)}\n"
         f"{hints_text}"
+        f"{_fixed_text(fixed)}"
         f"{previous_attempt_note}"
-        f"Propon {', '.join(meal_names)} con food_item (nombre de producto de "
-        "supermercado espanol) y quantity_grams."
+        f"Propon un plato para cada comida: {', '.join(meal_names)}."
     )
 
     async def _run() -> dict:
@@ -153,19 +283,26 @@ def _call_agent_for_day(
     return anyio.run(_run)
 
 
-def generate_day(target: dict, goal: str, hints: dict, meal_names: tuple = MEAL_NAMES) -> dict:
+def generate_day(
+    target: dict, goal: str, hints: dict, meal_names: tuple = MEAL_NAMES, fixed: dict | None = None
+) -> dict:
+    """A day of dishes. fixed = {meal: {food_item, quantity_grams}} goes inside that meal's dish as is."""
+    fixed = fixed or {}
     note = ""
     meals: list = []
     totals: dict = {}
     for attempt in range(1, MAX_ATTEMPTS + 1):
-        proposal = _call_agent_for_day(target, goal, hints, note, meal_names)
-        meals = [_resolve_meal(name, proposal[name]) for name in meal_names]
+        proposal = _call_agent_for_day(target, goal, hints, note, meal_names, fixed)
+        for meal_name, item in fixed.items():
+            proposal[meal_name] = _enforce_fixed(proposal[meal_name], item)
+        meals = fine_tune([_resolve_meal(name, proposal[name]) for name in meal_names], target)
         totals = _day_totals(meals)
         if within_tolerance(totals, target):
             return {"meals": meals, "totals": totals, "within_tolerance": True, "attempts": attempt}
         note = (
             f"Tu propuesta anterior dio como resultado real {json.dumps(totals, ensure_ascii=False)}, "
-            f"que no cuadra con el objetivo dentro de un 5%. Ajusta las cantidades para acercarte mas.\n"
+            f"que no cuadra con el objetivo dentro de un 5%. Ajusta los gramos de los ingredientes "
+            f"para acercarte mas.\n"
         )
     return {"meals": meals, "totals": totals, "within_tolerance": False, "attempts": MAX_ATTEMPTS}
 
@@ -177,9 +314,9 @@ def _call_agent_for_meal(
     options = ClaudeAgentOptions(
         system_prompt=(
             "Eres un asistente de nutricion que propone una sola comida "
-            "realista con productos de supermercado espanol, ajustando la "
-            "cantidad en gramos para acercarte lo maximo posible al "
-            "presupuesto de macros indicado."
+            "realista con productos de supermercado espanol, ajustando los "
+            "gramos para acercarte lo maximo posible al presupuesto de "
+            "macros indicado. " + DISH_RULES
         ),
         max_turns=3,
         cwd=str(AGENT_CWD),
@@ -194,7 +331,7 @@ def _call_agent_for_meal(
         f"Alimentos a evitar: {', '.join(EXCLUDED_FOODS)}\n"
         + (f"Directriz (orientacion suave, no exacta): {hint}\n" if hint else "")
         + previous_attempt_note
-        + "Devuelve food_item (nombre de producto de supermercado espanol) y quantity_grams."
+        + "Devuelve el plato."
     )
 
     async def _run() -> dict:
@@ -222,7 +359,7 @@ def generate_single_meal(meal_name: str, budget: dict, goal: str, hint: str) -> 
     meal: dict = {}
     for attempt in range(1, MAX_ATTEMPTS + 1):
         proposal = _call_agent_for_meal(meal_name, budget, goal, hint, note)
-        meal = _resolve_meal(meal_name, proposal)
+        meal = fine_tune([_resolve_meal(meal_name, proposal)], budget)[0]
         if within_tolerance({key: meal[key] for key in MACRO_KEYS}, budget):
             meal["within_tolerance"] = True
             meal["attempts"] = attempt
@@ -230,7 +367,7 @@ def generate_single_meal(meal_name: str, budget: dict, goal: str, hint: str) -> 
         note = (
             f"Tu propuesta anterior dio como resultado real "
             f"{json.dumps({key: meal[key] for key in MACRO_KEYS}, ensure_ascii=False)}, "
-            f"que no cuadra con el presupuesto dentro de un 5%. Ajusta la cantidad.\n"
+            f"que no cuadra con el presupuesto dentro de un 5%. Ajusta los gramos.\n"
         )
     meal["within_tolerance"] = False
     meal["attempts"] = MAX_ATTEMPTS

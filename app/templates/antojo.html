@@ -44,9 +44,7 @@
   <div class="card">
     <h3>{{ meal.meal_name | capitalize }}</h3>
     <hr class="hr-thin">
-    <p>{{ meal.food_item }} — {{ meal.quantity_grams }} g</p>
-    <div class="macro-row"><span class="label">Kcal</span><span class="value">{{ "%.0f" | format(meal.kcal) }}</span></div>
-    <div class="macro-row"><span class="label">Proteína</span><span class="value">{{ "%.1f" | format(meal.protein_g) }} g</span></div>
+    {% include "_dish.html" %}
   </div>
   {% endfor %}
 </div>

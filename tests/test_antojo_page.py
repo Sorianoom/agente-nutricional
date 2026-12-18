@@ -79,10 +79,30 @@ def test_post_antojo_fits_craving_and_generates_rest(monkeypatch):
         "within_tolerance": True,
         "attempts": 1,
     }
-    monkeypatch.setattr(
-        "app.main.generate_day",
-        lambda target, goal, hints, meal_names: fake_rest_of_day,
-    )
+    calls = []
+
+    def fake_generate_day(target, goal, hints, fixed):
+        calls.append(fixed)
+        craving_dish = {
+            "meal_name": "merienda",
+            "title": "Yogur con chocolate negro",
+            "steps": ["Ralla el chocolate sobre el yogur."],
+            "ingredients": [
+                {"food_item": "Chocolate negro", "quantity_grams": 30, "verified": True, "fixed": True},
+                {"food_item": "Yogur proteico", "quantity_grams": 125, "verified": True, "fixed": False},
+            ],
+            "food_item": "Yogur con chocolate negro",
+            "quantity_grams": 155,
+            "matched_food_id": None,
+            "verified": True,
+            "kcal": 280.0,
+            "protein_g": 15.0,
+            "carbs_g": 20.0,
+            "fat_g": 14.0,
+        }
+        return {**fake_rest_of_day, "meals": fake_rest_of_day["meals"] + [craving_dish]}
+
+    monkeypatch.setattr("app.main.generate_day", fake_generate_day)
 
     response = client.post(
         "/antojo",
@@ -95,7 +115,9 @@ def test_post_antojo_fits_craving_and_generates_rest(monkeypatch):
     )
     assert response.status_code == 200
     assert "Chocolate negro" in response.text
+    assert "Yogur con chocolate negro" in response.text and "antojo" in response.text
     assert "Salmon" in response.text
+    assert calls == [{"merienda": {"food_item": "Chocolate negro", "quantity_grams": 30.0}}]
 
 
 def test_post_antojo_rejects_craving_that_exceeds_target_without_calling_agent(monkeypatch):

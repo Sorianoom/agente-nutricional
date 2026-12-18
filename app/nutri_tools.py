@@ -219,7 +219,25 @@ TOOL_LABELS = {
     "evolucion": "Mirando tu evolución",
     "buscar_alimentos": "Buscando en el catálogo",
     "proponer_comida": "Preparando el registro",
+    "plan_de_hoy": "Mirando el plan de tu nutricionista",
 }
+
+
+def plan_today() -> dict:
+    """The nutritionist's plan for today (Día 1 = lunes), meal by meal with grams."""
+    from app.main import get_plan_day
+
+    plan = get_plan_day(date.today())
+    if plan is None:
+        return {"plan": None, "nota": "No hay planes de la nutricionista importados."}
+    return {
+        "dia": plan["day_number"],
+        "plan_desde": plan["plan_from"].isoformat(),
+        "comidas": {
+            meal: [{"alimento": i["food"], "gramos": i["grams"]} for i in items]
+            for meal, items in plan["meals"].items()
+        },
+    }
 
 
 def build_server(session_id: int) -> McpSdkServerConfig:
@@ -271,8 +289,14 @@ def build_server(session_id: int) -> McpSdkServerConfig:
         ]
         return _text(propose_meal(session_id, str(args.get("comida", "")), items))
 
+    @tool("plan_de_hoy", "Plan de la nutricionista para hoy: alimentos y gramos de cada comida.", {})
+    async def _plan(_: dict) -> dict:
+        return _text(plan_today())
+
     return create_sdk_mcp_server(
-        name=SERVER, version="1.0.0", tools=[_profile, _today, _history, _progress, _search, _propose]
+        name=SERVER,
+        version="1.0.0",
+        tools=[_profile, _today, _history, _progress, _search, _propose, _plan],
     )
 
 

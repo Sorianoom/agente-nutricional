@@ -160,3 +160,28 @@ def test_confirm_endpoint_logs_the_meal():
 def test_empty_message_is_rejected():
     session = chat.create_session()
     assert client.post(f"/chat/{session}/mensajes", data={"texto": "   "}).status_code == 400
+
+
+def test_plan_tool_gives_todays_nutritionist_meals_with_grams():
+    assert nutri_tools.plan_today()["plan"] is None
+    label = f"Dia {date.today().weekday() + 1}"
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO diet_versions (source_pdf_filename, valid_from)"
+            " VALUES ('p.pdf', '2026-01-01') RETURNING id"
+        )
+        version_id = cur.fetchone()[0]
+        cur.execute(
+            "INSERT INTO diet_meals (diet_version_id, day_label, meal_name, food_item, quantity_grams) "
+            "VALUES (%s, %s, 'cena', 'Merluza', 180)",
+            (version_id, label),
+        )
+    plan = nutri_tools.plan_today()
+    assert plan["comidas"] == {"cena": [{"alimento": "Merluza", "gramos": 180.0}]}
+    assert "mcp__nutri__plan_de_hoy" in nutri_tools.tool_names() or any(
+        n.endswith("__plan_de_hoy") for n in nutri_tools.tool_names()
+    )
+
+
+def test_nutri_knows_how_to_give_quick_or_full_recipes():
+    assert "Recetas:" in chat.SYSTEM_PROMPT and "receta completa" in chat.SYSTEM_PROMPT

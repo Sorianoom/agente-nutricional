@@ -1,0 +1,12 @@
+<div class="recipe-full">
+  <h3>Paso a paso</h3>
+  <ol class="steps">{% for step in full.steps %}<li>{{ step }}</li>{% endfor %}</ol>
+  {% if full.tips %}
+  <h3>Trucos</h3>
+  <ul class="tips">{% for tip in full.tips %}<li>{{ tip }}</li>{% endfor %}</ul>
+  {% endif %}
+  {% if full.storage %}
+  <h3>Para guardar</h3>
+  <p>{{ full.storage }}</p>
+  {% endif %}
+</div>

@@ -1,0 +1,23 @@
+{# Un plato: ingredientes con gramos, receta rápida y botón para la completa. Espera «meal». #}
+<div class="dish">
+  <p class="dish-title"><strong>{{ meal.title or meal.food_item }}</strong>{% if meal.minutes %}<span class="muted"> · {{ meal.minutes }} min</span>{% endif %}</p>
+  <ul class="dish-ings">
+    {% for item in meal.ingredients or [meal] %}
+    <li><span>{{ item.food_item }}{% if item.fixed %} <span class="badge good">antojo</span>{% endif %}</span><span class="muted">{{ item.quantity_grams | round | int }} g{% if not item.verified %} · <span class="warn" title="No está en el catálogo: no suma macros">sin datos</span>{% endif %}</span></li>
+    {% endfor %}
+  </ul>
+  <p class="muted small">{{ "%.0f" | format(meal.kcal) }} kcal · P {{ "%.0f" | format(meal.protein_g) }} g · H {{ "%.0f" | format(meal.carbs_g) }} g · G {{ "%.0f" | format(meal.fat_g) }} g</p>
+  {% if meal.steps %}
+  <details class="recipe">
+    <summary>Receta rápida</summary>
+    <ol class="steps">{% for step in meal.steps %}<li>{{ step }}</li>{% endfor %}</ol>
+    <div id="full-{{ meal.meal_name }}">
+      <button type="button" class="secondary" hx-post="/receta/completa"
+              hx-vals='{"dish": {{ meal | tojson | tojson }}}'
+              hx-target="#full-{{ meal.meal_name }}" hx-swap="innerHTML">
+        Receta completa <span class="htmx-indicator">· escribiéndola…</span>
+      </button>
+    </div>
+  </details>
+  {% endif %}
+</div>
