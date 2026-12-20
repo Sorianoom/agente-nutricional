@@ -298,3 +298,13 @@ def test_reply_is_stored_even_if_the_client_goes_away(monkeypatch):
     assert first.startswith(": ")  # keep-alive comment while Nutri thinks
     last = client.get(f"/chat/{session}/ultimo").json()
     assert last["role"] == "assistant" and "Ya está." in last["html"]
+
+
+def test_food_search_takes_several_foods_in_one_call(monkeypatch):
+    seen = []
+    monkeypatch.setattr(
+        nutri_tools, "search_foods", lambda text, limit=8: seen.append(text) or [{"name": text}]
+    )
+    result = nutri_tools.search_many({"textos": ["huevo", "jamón serrano", "huevo", " "]})
+    assert list(result) == ["huevo", "jamón serrano"] and seen == ["huevo", "jamón serrano"]
+    assert list(nutri_tools.search_many({"texto": "queso"})) == ["queso"]  # old single form still works

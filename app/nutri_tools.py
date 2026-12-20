@@ -119,6 +119,15 @@ def progress(weeks: int) -> list[dict]:
     ]
 
 
+def search_many(args: dict, limit: int = 6) -> dict[str, list[dict]]:
+    """Several searches in one tool call: one model round-trip instead of one per food."""
+    texts = args.get("textos") or [args.get("texto", "")]
+    if isinstance(texts, str):
+        texts = [texts]
+    unique = list(dict.fromkeys(str(t).strip() for t in texts if str(t).strip()))[:15]
+    return {text: search_foods(text, limit) for text in unique}
+
+
 def search_foods(text: str, limit: int = 8) -> list[dict]:
     """Catalog foods that look like `text`, with macros per 100 g."""
     with get_connection() as conn, conn.cursor() as cur:
@@ -272,9 +281,18 @@ def build_server(session_id: int) -> McpSdkServerConfig:
     async def _progress(args: dict) -> dict:
         return _text(progress(int(args.get("semanas", 12))))
 
-    @tool("buscar_alimentos", "Busca alimentos del catálogo con sus macros por 100 g.", {"texto": str})
+    @tool(
+        "buscar_alimentos",
+        "Busca en el catálogo varios alimentos de una vez (macros por 100 g). Pasa TODOS los alimentos "
+        "que necesites en una sola llamada.",
+        {
+            "type": "object",
+            "properties": {"textos": {"type": "array", "items": {"type": "string"}, "minItems": 1}},
+            "required": ["textos"],
+        },
+    )
     async def _search(args: dict) -> dict:
-        return _text(search_foods(str(args.get("texto", ""))))
+        return _text(search_many(args))
 
     @tool(
         "proponer_comida",
