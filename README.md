@@ -25,6 +25,14 @@ It is a personal project I use every day. The interface is in Spanish; the code 
 
 <sub>All screenshots use the fictional demo data (`scripts/demo_data.py`).</sub>
 
+### Nutri in action
+
+You say what you ate; Nutri searches the catalogue with its tools, proposes the meal with its macros and **does not save anything until you confirm it**.
+
+<p align="center">
+  <img src="docs/img/nutri-chat.gif" alt="Nutri chat: the user logs a breakfast, Nutri searches the catalogue, proposes the meal with its macros and the user confirms it" width="85%">
+</p>
+
 ## Features
 
 - **Today:** calorie and macro rings (eaten vs. target, compensation included), today's meals and quick logging.

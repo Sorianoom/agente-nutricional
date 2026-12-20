@@ -25,6 +25,14 @@ Es un proyecto personal que uso a diario.
 
 <sub>Todas las capturas usan los datos ficticios de la demo (`scripts/demo_data.py`).</sub>
 
+### Nutri en acción
+
+Le dices lo que has comido; Nutri busca en el catálogo con sus herramientas, te propone la comida con sus macros y **no guarda nada hasta que lo confirmas**.
+
+<p align="center">
+  <img src="docs/img/nutri-chat.gif" alt="Chat de Nutri: el usuario apunta un desayuno, Nutri busca en el catálogo, propone la comida con sus macros y el usuario la confirma" width="85%">
+</p>
+
 ## Qué hace
 
 - **Hoy:** anillos de kcal y macros (lo comido frente al objetivo, con la compensación incluida), comidas del día y registro rápido.
