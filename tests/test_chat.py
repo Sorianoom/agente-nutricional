@@ -185,3 +185,91 @@ def test_plan_tool_gives_todays_nutritionist_meals_with_grams():
 
 def test_nutri_knows_how_to_give_quick_or_full_recipes():
     assert "Recetas:" in chat.SYSTEM_PROMPT and "receta completa" in chat.SYSTEM_PROMPT
+
+
+# A 1x1 JPEG is enough: the tests check the plumbing, not what Claude sees.
+TINY_JPEG = bytes.fromhex(
+    "ffd8ffe000104a46494600010100000100010000ffdb004300080606070605080707070909080a0c140d0c0b0b0c1912130f"
+    "141d1a1f1e1d1a1c1c20242e2720222c231c1c2837292c30313434341f27393d38323c2e333432ffc0000b080001000101011100"
+    "ffc4001f0000010501010101010100000000000000000102030405060708090a0bffda0008010100003f00d2cf20ffd9"
+)
+
+
+def test_a_food_photo_reaches_the_agent_and_stays_in_the_conversation(monkeypatch):
+    session = chat.create_session()
+    seen = {}
+
+    async def fake(session_id, prompt, image=None):
+        seen.update(prompt=prompt, image=image)
+        yield {"type": "result", "text": "Veo pollo con arroz.", "error": False}
+
+    monkeypatch.setattr(chat, "run_agent", fake)
+    response = client.post(
+        f"/chat/{session}/mensajes",
+        data={"texto": ""},
+        files={"foto": ("plato.jpg", TINY_JPEG, "image/jpeg")},
+    )
+    assert response.status_code == 200
+    assert seen["image"] == (TINY_JPEG, "image/jpeg")
+    assert seen["prompt"] == chat.PHOTO_DEFAULT_TEXT
+
+    stored = chat.messages_of(session)
+    assert stored[0]["has_image"] and not stored[1]["has_image"]
+    photo = client.get(f"/chat/fotos/{stored[0]['id']}")
+    assert (
+        photo.status_code == 200
+        and photo.content == TINY_JPEG
+        and photo.headers["content-type"] == "image/jpeg"
+    )
+    assert f'src="/chat/fotos/{stored[0]["id"]}"' in client.get(f"/chat/{session}").text
+    assert "[foto]" in chat.build_prompt(stored, "¿y ahora?")
+
+
+def test_photos_must_be_images_and_not_huge():
+    session = chat.create_session()
+    bad_type = client.post(f"/chat/{session}/mensajes", files={"foto": ("a.pdf", b"%PDF", "application/pdf")})
+    assert bad_type.status_code == 400
+    huge = b"\xff" * (chat.PHOTO_MAX_BYTES + 1)
+    too_big = client.post(f"/chat/{session}/mensajes", files={"foto": ("a.jpg", huge, "image/jpeg")})
+    assert too_big.status_code == 400
+
+
+def test_the_photo_goes_to_claude_as_an_image_block():
+    async def first():
+        return [m async for m in chat._with_image("¿Qué es?", (TINY_JPEG, "image/jpeg"))]
+
+    import anyio
+
+    [message] = anyio.run(first)
+    image, text = message["message"]["content"]
+    assert image["type"] == "image" and image["source"]["media_type"] == "image/jpeg"
+    assert text == {"type": "text", "text": "¿Qué es?"}
+
+
+def test_grams_can_be_corrected_before_confirming():
+    _seed_food()
+    _seed_food(name="Arroz basmati", kcal=350, protein=8, carbs=77, fat=1)
+    action = nutri_tools.propose_meal(
+        chat.create_session(),
+        "comida",
+        [{"food": "avena", "grams": 40}, {"food": "arroz basmati", "grams": 120}],
+    )
+    response = client.post(f"/chat/acciones/{action['action_id']}/confirmar", data={"g0": "0", "g1": "90"})
+    assert "Apuntado en comida" in response.text
+    items = nutri_tools.eaten_on(date.today())["items"]
+    assert [(i["food"], i["grams"]) for i in items] == [("Arroz basmati", 90.0)]
+
+
+def test_pending_card_lets_the_user_edit_grams(monkeypatch):
+    _seed_food()
+    session = chat.create_session()
+    monkeypatch.setattr(
+        chat,
+        "run_agent",
+        _fake_agent(
+            lambda sid, _: nutri_tools.propose_meal(sid, "cena", [{"food": "avena", "grams": 60}]),
+            {"type": "result", "text": "Listo.", "error": False},
+        ),
+    )
+    html = _events(client.post(f"/chat/{session}/mensajes", data={"texto": "cena"}).text)[-1]["html"]
+    assert 'name="g0"' in html and 'value="60"' in html

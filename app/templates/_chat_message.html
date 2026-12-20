@@ -1,5 +1,5 @@
 {% if m.role == 'user' %}
-<div class="msg user"><div class="bubble">{{ m.content }}</div></div>
+<div class="msg user"><div class="bubble">{% if m.has_image %}<img class="photo" src="/chat/fotos/{{ m.id }}" alt="Foto de la comida" loading="lazy">{% endif %}{{ m.content }}</div></div>
 {% else %}
 <div class="msg assistant">
   <div class="avatar" aria-hidden="true">N</div>
@@ -11,15 +11,17 @@
       <p class="action-title">Apuntar en <strong>{{ a.meal }}</strong></p>
       <ul>
         {% for it in a["items"] %}
-        <li><span>{{ it.food }} · {{ "%.0f" | format(it.grams) }} g</span>
+        <li><span>{{ it.food }} ·
+          {% if a.status == 'pending' %}<input class="grams" type="number" name="g{{ loop.index0 }}" form="action-form-{{ a.id }}" value="{{ "%.0f" | format(it.grams) }}" min="0" step="1" inputmode="numeric" aria-label="Gramos de {{ it.food }}"> g{% else %}{{ "%.0f" | format(it.grams) }} g{% endif %}</span>
           <span class="num">{% if it.unmatched %}sin datos{% else %}{{ "%.0f" | format(it.kcal) }} kcal · P {{ "%.0f" | format(it.protein_g) }} · C {{ "%.0f" | format(it.carbs_g) }} · G {{ "%.0f" | format(it.fat_g) }}{% endif %}</span></li>
         {% endfor %}
       </ul>
       {% if a.status == 'pending' %}
-      <div class="action-buttons">
-        <button hx-post="/chat/acciones/{{ a.id }}/confirmar" hx-target="#action-{{ a.id }} .action-buttons" hx-swap="outerHTML">Confirmar</button>
+      <p class="action-hint">Corrige los gramos si hace falta (0 lo quita) y confirma.</p>
+      <form id="action-form-{{ a.id }}" class="action-buttons">
+        <button hx-post="/chat/acciones/{{ a.id }}/confirmar" hx-include="#action-form-{{ a.id }}" hx-target="#action-{{ a.id }} .action-buttons" hx-swap="outerHTML">Confirmar</button>
         <button class="secondary" hx-post="/chat/acciones/{{ a.id }}/descartar" hx-target="#action-{{ a.id }} .action-buttons" hx-swap="outerHTML">Descartar</button>
-      </div>
+      </form>
       {% elif a.status == 'done' %}<p class="action-status good">Apuntado ✓</p>
       {% else %}<p class="action-status">Descartado.</p>{% endif %}
     </div>

@@ -179,8 +179,11 @@ def propose_meal(session_id: int, meal: str, items: list[dict]) -> dict:
     return {"action_id": action_id, "pending_confirmation": True, **payload}
 
 
-def confirm_action(action_id: int) -> dict | None:
-    """Run a pending action (the user pressed «Confirmar»). Returns it, or None if not pending."""
+def confirm_action(action_id: int, grams: dict[int, float] | None = None) -> dict | None:
+    """Run a pending action (the user pressed «Confirmar»). Returns it, or None if not pending.
+
+    grams = {item index: grams} are the user's corrections from the card; 0 drops that food.
+    """
     from app import main as core
 
     with get_connection() as conn, conn.cursor() as cur:
@@ -194,7 +197,17 @@ def confirm_action(action_id: int) -> dict | None:
         return None
     kind, payload = row
     if kind == "log_meal":
-        for item in payload["items"]:
+        items = []
+        for index, item in enumerate(payload["items"]):
+            value = (grams or {}).get(index, item["grams"])
+            if value > 0:
+                items.append({**item, "grams": value})
+        payload = {**payload, "items": items}
+        with get_connection() as conn, conn.cursor() as cur:
+            cur.execute(
+                "UPDATE chat_actions SET payload = %s WHERE id = %s", (json.dumps(payload), action_id)
+            )
+        for item in items:
             core.add_ad_hoc_meal(item["food"], item["grams"], payload["meal"])
     return {"kind": kind, **payload}
 

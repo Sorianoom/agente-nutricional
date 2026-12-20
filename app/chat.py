@@ -5,11 +5,13 @@ Each message runs one Agent SDK `query()` with the conversation so far, the in-p
 the agent proposes are shown as cards the user confirms or dismisses.
 """
 
+import base64
 import json
 import tempfile
 from collections.abc import AsyncIterator
 from datetime import date
 from pathlib import Path
+from typing import Annotated
 
 from claude_agent_sdk import (
     AssistantMessage,
@@ -19,7 +21,7 @@ from claude_agent_sdk import (
     ToolUseBlock,
     query,
 )
-from fastapi import APIRouter, Form, HTTPException, Request
+from fastapi import APIRouter, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 from fastapi.templating import Jinja2Templates
 from markdown_it import MarkdownIt
@@ -33,6 +35,9 @@ markdown = MarkdownIt("commonmark", {"html": False, "breaks": True}).enable("tab
 
 AGENT_CWD = Path(tempfile.gettempdir()) / "agentenutricional_chat"
 HISTORY_MESSAGES = 12
+PHOTO_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif"}
+PHOTO_MAX_BYTES = 5 * 1024 * 1024
+PHOTO_DEFAULT_TEXT = "¿Qué hay en esta foto? Calcula lo que me he comido."
 SYSTEM_PROMPT = """Eres Nutri, el asistente de nutrición personal de la app. Hablas en español, \
 cercano y breve (2-6 frases salvo que pidan detalle), con listas o tablas cortas cuando ayuden.
 
@@ -48,6 +53,11 @@ versión rápida: título, minutos, ingredientes con gramos, 3-5 pasos cortos y 
 al final ofrece la receta completa. Si la piden completa o detallada, da pasos detallados, trucos y \
 cómo guardarla (nevera, tupper, congelar). Si es una comida del plan de la nutricionista \
 (plan_de_hoy), usa exactamente sus alimentos y gramos. Si quiere apuntar el plato, usa proponer_comida.
+- Fotos de comida: identifica cada alimento y estima sus gramos tal como se ven en el plato \
+(di en una frase lo que no ves claro). Busca cada uno con buscar_alimentos para usar el nombre del \
+producto del catálogo en el estado en que está (cocido, crudo, frito…), calcula sus macros y usa \
+proponer_comida con la comida que toca por la hora si el usuario no la dice. El usuario puede \
+corregir los gramos en la tarjeta antes de confirmar; nada se apunta sin su confirmación.
 - No eres médico: ante síntomas, patologías, embarazo o medicación, recomienda consultar a un \
 profesional sanitario.
 - Hoy es {today}."""
@@ -83,7 +93,8 @@ def session_exists(session_id: int) -> bool:
 def messages_of(session_id: int) -> list[dict]:
     with get_connection() as conn, conn.cursor() as cur:
         cur.execute(
-            "SELECT id, role, content, tools_used FROM chat_messages WHERE session_id = %s ORDER BY id",
+            "SELECT id, role, content, tools_used, image IS NOT NULL FROM chat_messages"
+            " WHERE session_id = %s ORDER BY id",
             (session_id,),
         )
         rows = cur.fetchall()
@@ -102,17 +113,31 @@ def messages_of(session_id: int) -> list[dict]:
             "html": markdown.render(r[2]) if r[1] == "assistant" else None,
             "tools": [nutri_tools.TOOL_LABELS.get(t, t) for t in r[3]],
             "actions": actions.get(r[0], []),
+            "has_image": r[4],
         }
         for r in rows
     ]
 
 
-def add_message(session_id: int, role: str, content: str, tools: list[str] | None = None) -> int:
+def add_message(
+    session_id: int,
+    role: str,
+    content: str,
+    tools: list[str] | None = None,
+    image: tuple[bytes, str] | None = None,
+) -> int:
     with get_connection() as conn, conn.cursor() as cur:
         cur.execute(
-            "INSERT INTO chat_messages (session_id, role, content, tools_used) VALUES (%s, %s, %s, %s) "
-            "RETURNING id",
-            (session_id, role, content, tools or []),
+            "INSERT INTO chat_messages (session_id, role, content, tools_used, image, image_type)"
+            " VALUES (%s, %s, %s, %s, %s, %s) RETURNING id",
+            (
+                session_id,
+                role,
+                content,
+                tools or [],
+                image[0] if image else None,
+                image[1] if image else None,
+            ),
         )
         message_id = cur.fetchone()[0]
         if role == "user":
@@ -132,14 +157,47 @@ def add_message(session_id: int, role: str, content: str, tools: list[str] | Non
 def build_prompt(history: list[dict], message: str) -> str:
     if not history:
         return message
-    lines = [f"{'Usuario' if m['role'] == 'user' else 'Nutri'}: {m['content']}" for m in history]
+    lines = []
+    for m in history:
+        who = "Usuario" if m["role"] == "user" else "Nutri"
+        photo = "[foto] " if m.get("has_image") else ""
+        lines.append(f"{who}: {photo}{m['content']}")
     return CONVERSATION_PROMPT.format(history="\n".join(lines[-HISTORY_MESSAGES:]), message=message)
 
 
 # --- agent ---------------------------------------------------------------------------------------
 
 
-async def run_agent(session_id: int, prompt: str) -> AsyncIterator[dict]:
+def _with_image(prompt: str, image: tuple[bytes, str]) -> AsyncIterator[dict]:
+    """The prompt as one user message carrying the photo (streaming input of the Agent SDK)."""
+
+    async def _messages() -> AsyncIterator[dict]:
+        yield {
+            "type": "user",
+            "message": {
+                "role": "user",
+                "content": [
+                    {
+                        "type": "image",
+                        "source": {
+                            "type": "base64",
+                            "media_type": image[1],
+                            "data": base64.b64encode(image[0]).decode(),
+                        },
+                    },
+                    {"type": "text", "text": prompt},
+                ],
+            },
+            "parent_tool_use_id": None,
+            "session_id": "default",
+        }
+
+    return _messages()
+
+
+async def run_agent(
+    session_id: int, prompt: str, image: tuple[bytes, str] | None = None
+) -> AsyncIterator[dict]:
     """Stream one reply: {"type": "delta", "text"}, {"type": "tool", "name"} and a final
     {"type": "result", "text", "error"}. Tests replace this function."""
     AGENT_CWD.mkdir(parents=True, exist_ok=True)
@@ -153,7 +211,7 @@ async def run_agent(session_id: int, prompt: str) -> AsyncIterator[dict]:
         include_partial_messages=True,
         max_turns=8,
     )
-    messages = query(prompt=prompt, options=options)
+    messages = query(prompt=_with_image(prompt, image) if image else prompt, options=options)
     try:
         async for message in messages:
             if isinstance(message, StreamEvent):
@@ -174,12 +232,17 @@ def _sse(event: dict) -> str:
     return f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
 
 
-async def reply_stream(session_id: int, text: str) -> AsyncIterator[str]:
+async def reply_stream(
+    session_id: int, text: str, image: tuple[bytes, str] | None = None
+) -> AsyncIterator[str]:
     history = messages_of(session_id)
-    add_message(session_id, "user", text)
+    add_message(session_id, "user", text, image=image)
     streamed, tools, final, failed = "", [], None, False
     try:
-        async for event in run_agent(session_id, build_prompt(history, text)):
+        prompt = build_prompt(history, text)
+        # Only photo messages pass the image (keeps run_agent's simple form for text).
+        agent = run_agent(session_id, prompt, image) if image else run_agent(session_id, prompt)
+        async for event in agent:
             if event["type"] == "delta":
                 streamed += event["text"]
                 yield _sse(event)
@@ -234,22 +297,49 @@ def chat_page(request: Request, session_id: int):
 
 
 @router.post("/chat/{session_id}/mensajes")
-async def chat_send(session_id: int, texto: str = Form(...)):
-    text = texto.strip()
+async def chat_send(
+    session_id: int,
+    texto: Annotated[str, Form()] = "",
+    foto: Annotated[UploadFile | None, File()] = None,
+):
+    image = None
+    if foto is not None and foto.filename:
+        if foto.content_type not in PHOTO_TYPES:
+            raise HTTPException(status_code=400, detail="La foto tiene que ser JPEG, PNG, WebP o GIF")
+        data = await foto.read()
+        if not data or len(data) > PHOTO_MAX_BYTES:
+            raise HTTPException(status_code=400, detail="La foto ocupa demasiado (máximo 5 MB)")
+        image = (data, foto.content_type)
+    text = texto.strip() or (PHOTO_DEFAULT_TEXT if image else "")
     if not text or len(text) > 2000:
         raise HTTPException(status_code=400, detail="Escribe un mensaje (máximo 2000 caracteres)")
     if not session_exists(session_id):
         raise HTTPException(status_code=404, detail="Conversación no encontrada")
     return StreamingResponse(
-        reply_stream(session_id, text),
+        reply_stream(session_id, text, image),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
 
 
+@router.get("/chat/fotos/{message_id}")
+def chat_photo(message_id: int):
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute("SELECT image, image_type FROM chat_messages WHERE id = %s", (message_id,))
+        row = cur.fetchone()
+    if row is None or row[0] is None:
+        raise HTTPException(status_code=404, detail="Foto no encontrada")
+    return Response(
+        content=bytes(row[0]), media_type=row[1], headers={"Cache-Control": "private, max-age=86400"}
+    )
+
+
 @router.post("/chat/acciones/{action_id}/confirmar")
-def action_confirm(action_id: int):
-    done = nutri_tools.confirm_action(action_id)
+async def action_confirm(request: Request, action_id: int):
+    # The card lets the user fix the grams (g0, g1…) before logging; 0 drops that food.
+    form = await request.form()
+    grams = {int(k[1:]): float(v) for k, v in form.items() if k[:1] == "g" and k[1:].isdigit() and v != ""}
+    done = nutri_tools.confirm_action(action_id, grams)
     if done is None:
         return HTMLResponse('<p class="action-status">Esta propuesta ya no está pendiente.</p>')
     return HTMLResponse(f'<p class="action-status good">Apuntado en {done["meal"]} ✓</p>')

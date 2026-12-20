@@ -39,6 +39,15 @@
   .action-status { margin: 0.3rem 0 0; color: var(--color-mute); font-weight: 600; }
   .action-status.good { color: var(--color-ok); }
   .composer { display: flex; flex-direction: row; gap: 0.5rem; max-width: none; padding: 0.75rem; border-top: 1px solid var(--color-line); }
+  .photo-btn { align-self: flex-end; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 12px;
+    border: 1px solid var(--color-line); background: var(--color-panel-2); color: var(--color-ink); cursor: pointer; flex: none; }
+  .photo-preview { display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.5rem 0.75rem 0; }
+  .photo-preview[hidden] { display: none; }
+  .photo-preview img { max-height: 90px; border-radius: 10px; }
+  .photo-preview button { padding: 0.2rem 0.6rem; }
+  .bubble img.photo { display: block; max-width: min(260px, 100%); border-radius: 10px; margin-bottom: 0.4rem; }
+  .action-card input.grams { width: 4.5rem; padding: 0.25rem 0.4rem; font-size: 16px; display: inline-block; }
+  .action-hint { margin: 0.2rem 0 0.4rem; font-size: 0.8rem; color: var(--color-mute); }
   .composer textarea { flex: 1; resize: none; min-height: 2.75rem; max-height: 9rem; border-radius: 12px; }
   .composer button { border-radius: 12px; align-self: flex-end; }
   .suggestions { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center; margin: auto 0; }
@@ -74,8 +83,15 @@
       </div>
       {% endif %}
     </div>
+    <div class="photo-preview" id="photo-preview" hidden>
+      <img alt="Foto a enviar"><button type="button" class="secondary" id="photo-remove" aria-label="Quitar la foto">×</button>
+    </div>
     <form class="composer" id="composer">
-      <textarea name="texto" id="texto" rows="1" placeholder="Escribe a Nutri…" maxlength="2000" required></textarea>
+      <label class="photo-btn" title="Foto de la comida" aria-label="Añadir foto de la comida">
+        <input type="file" id="foto" accept="image/*" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+      </label>
+      <textarea name="texto" id="texto" rows="1" placeholder="Mensaje o foto…" maxlength="2000"></textarea>
       <button type="submit" id="send">Enviar</button>
     </form>
     <p class="disclaimer">Nutri orienta con tus datos; no sustituye a un profesional sanitario.</p>
@@ -87,6 +103,33 @@
   const form = document.getElementById("composer");
   const input = document.getElementById("texto");
   const send = document.getElementById("send");
+  const fileInput = document.getElementById("foto");
+  const preview = document.getElementById("photo-preview");
+  let photo = null;
+
+  // Reduce la foto en el móvil antes de subirla (lado largo 1568 px, JPEG): sube rápido y Claude la lee igual.
+  const shrink = (file) => new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, 1568 / Math.max(img.width, img.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(img.width * scale); canvas.height = Math.round(img.height * scale);
+      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob((b) => b ? resolve(b) : reject(new Error("foto")), "image/jpeg", 0.85);
+      URL.revokeObjectURL(img.src);
+    };
+    img.onerror = reject;
+    img.src = URL.createObjectURL(file);
+  });
+  const clearPhoto = () => { photo = null; fileInput.value = ""; preview.hidden = true; };
+  fileInput.addEventListener("change", async () => {
+    const file = fileInput.files[0];
+    if (!file) return;
+    try { photo = await shrink(file); } catch { photo = file; }
+    preview.querySelector("img").src = URL.createObjectURL(photo);
+    preview.hidden = false; input.focus();
+  });
+  document.getElementById("photo-remove").addEventListener("click", clearPhoto);
   const scroll = () => { log.scrollTop = log.scrollHeight; };
   const escape = (t) => t.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
   scroll();
@@ -101,9 +144,13 @@
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const text = input.value.trim();
-    if (!text) return;
+    if (!text && !photo) return;
+    const sending = photo;
+    const shown = text || "¿Qué hay en esta foto? Calcula lo que me he comido.";
     document.getElementById("suggestions")?.remove();
-    log.insertAdjacentHTML("beforeend", `<div class="msg user"><div class="bubble">${escape(text)}</div></div>`);
+    const thumb = sending ? `<img class="photo" src="${URL.createObjectURL(sending)}" alt="Foto de la comida">` : "";
+    log.insertAdjacentHTML("beforeend", `<div class="msg user"><div class="bubble">${thumb}${escape(shown)}</div></div>`);
+    clearPhoto();
     log.insertAdjacentHTML("beforeend",
       `<div class="msg assistant" id="pending"><div class="avatar" aria-hidden="true">N</div>` +
       `<div class="bubble"><p class="tools"></p><div class="md typing"></div></div></div>`);
@@ -114,7 +161,7 @@
 
     let streamed = "";
     try {
-      const response = await fetch("{{ '/chat/%d/mensajes' % session_id }}", { method: "POST", body: new URLSearchParams({ texto: text }) });
+      const response = await fetch("{{ '/chat/%d/mensajes' % session_id }}", { method: "POST", body: (() => { const f = new FormData(); f.append("texto", text); if (sending) f.append("foto", sending, "foto.jpg"); return f; })() });
       if (!response.ok) throw new Error(await response.text());
       const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
       let buffer = "";
