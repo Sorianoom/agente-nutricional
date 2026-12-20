@@ -141,6 +141,21 @@
   document.querySelectorAll("#suggestions button").forEach((b) =>
     b.addEventListener("click", () => { input.value = b.textContent; form.requestSubmit(); }));
 
+  // Si se corta la conexión (5G, pantalla bloqueada), Nutri sigue en el servidor: esperamos su respuesta.
+  const recover = async (pending, md) => {
+    md.classList.add("typing");
+    md.textContent = "Se cortó la conexión; Nutri sigue con tu mensaje…";
+    for (let i = 0; i < 100; i++) {
+      await new Promise((r) => setTimeout(r, 3000));
+      try {
+        const last = await (await fetch("{{ '/chat/%d/ultimo' % session_id }}")).json();
+        if (last.role === "assistant") { pending.outerHTML = last.html; htmx.process(log); scroll(); return; }
+      } catch {}
+    }
+    md.classList.remove("typing");
+    md.textContent = "No llegó la respuesta. Recarga la página en un rato.";
+  };
+
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const text = input.value.trim();
@@ -184,8 +199,7 @@
         }
       }
     } catch (error) {
-      md.classList.remove("typing");
-      md.textContent = "No se pudo enviar el mensaje. Inténtalo de nuevo.";
+      if (document.getElementById("pending")) await recover(pending, md);
     } finally {
       send.disabled = false; input.focus(); scroll();
     }

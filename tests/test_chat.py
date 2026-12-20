@@ -273,3 +273,28 @@ def test_pending_card_lets_the_user_edit_grams(monkeypatch):
     )
     html = _events(client.post(f"/chat/{session}/mensajes", data={"texto": "cena"}).text)[-1]["html"]
     assert 'name="g0"' in html and 'value="60"' in html
+
+
+def test_reply_is_stored_even_if_the_client_goes_away(monkeypatch):
+    import anyio
+
+    session = chat.create_session()
+    monkeypatch.setattr(chat, "KEEPALIVE_SECONDS", 0.05)
+
+    async def slow(session_id, prompt):
+        await anyio.sleep(0.2)
+        yield {"type": "result", "text": "Ya está.", "error": False}
+
+    monkeypatch.setattr(chat, "run_agent", slow)
+
+    async def drop_after_first_chunk():
+        stream = chat.reply_stream(session, "hola")
+        first = await stream.__anext__()
+        await stream.aclose()  # the phone lost the connection
+        await anyio.sleep(0.5)  # the answer keeps going on the server
+        return first
+
+    first = anyio.run(drop_after_first_chunk)
+    assert first.startswith(": ")  # keep-alive comment while Nutri thinks
+    last = client.get(f"/chat/{session}/ultimo").json()
+    assert last["role"] == "assistant" and "Ya está." in last["html"]

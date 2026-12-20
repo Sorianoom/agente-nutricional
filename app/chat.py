@@ -5,6 +5,7 @@ Each message runs one Agent SDK `query()` with the conversation so far, the in-p
 the agent proposes are shown as cards the user confirms or dismisses.
 """
 
+import asyncio
 import base64
 import json
 import tempfile
@@ -232,11 +233,14 @@ def _sse(event: dict) -> str:
     return f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
 
 
-async def reply_stream(
-    session_id: int, text: str, image: tuple[bytes, str] | None = None
-) -> AsyncIterator[str]:
-    history = messages_of(session_id)
-    add_message(session_id, "user", text, image=image)
+KEEPALIVE_SECONDS = 10
+
+
+async def _answer(
+    session_id: int, history: list[dict], text: str, image: tuple[bytes, str] | None, events: asyncio.Queue
+) -> None:
+    """Run the agent and store its reply. Runs on its own: a dropped connection (a phone on 5G,
+    the screen locking) must not lose the answer. Events also go to the queue for live streaming."""
     streamed, tools, final, failed = "", [], None, False
     try:
         prompt = build_prompt(history, text)
@@ -245,12 +249,11 @@ async def reply_stream(
         async for event in agent:
             if event["type"] == "delta":
                 streamed += event["text"]
-                yield _sse(event)
+                events.put_nowait(event)
             elif event["type"] == "tool":
                 tools.append(event["name"])
-                yield _sse(
-                    {"type": "tool", "label": nutri_tools.TOOL_LABELS.get(event["name"], event["name"])}
-                )
+                label = nutri_tools.TOOL_LABELS.get(event["name"], event["name"])
+                events.put_nowait({"type": "tool", "label": label})
             elif event["type"] == "result":
                 final, failed = event["text"], event["error"]
     except Exception:  # noqa: BLE001 - any SDK/CLI failure becomes a visible message, not a 500
@@ -261,7 +264,30 @@ async def reply_stream(
     add_message(session_id, "assistant", answer, tools)
     message = messages_of(session_id)[-1]
     html = templates.get_template("_chat_message.html").render({"m": message})
-    yield _sse({"type": "done", "html": html})
+    events.put_nowait({"type": "done", "html": html})
+
+
+_RUNNING: set[asyncio.Task] = set()
+
+
+async def reply_stream(
+    session_id: int, text: str, image: tuple[bytes, str] | None = None
+) -> AsyncIterator[str]:
+    history = messages_of(session_id)
+    add_message(session_id, "user", text, image=image)
+    events: asyncio.Queue = asyncio.Queue()
+    task = asyncio.create_task(_answer(session_id, history, text, image, events))
+    _RUNNING.add(task)  # keep a reference so it finishes even if the client goes away
+    task.add_done_callback(_RUNNING.discard)
+    while True:
+        try:
+            event = await asyncio.wait_for(events.get(), timeout=KEEPALIVE_SECONDS)
+        except TimeoutError:
+            yield ": sigo pensando\n\n"  # SSE comment: keeps proxies and phones from closing the stream
+            continue
+        yield _sse(event)
+        if event["type"] == "done":
+            return
 
 
 # --- routes --------------------------------------------------------------------------------------
@@ -320,6 +346,17 @@ async def chat_send(
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@router.get("/chat/{session_id}/ultimo")
+def chat_last(session_id: int):
+    """The newest message, so the page can pick up a reply whose stream was cut."""
+    messages = messages_of(session_id)
+    if not messages:
+        return {"id": None, "role": None, "html": ""}
+    last = messages[-1]
+    html = templates.get_template("_chat_message.html").render({"m": last})
+    return {"id": last["id"], "role": last["role"], "html": html}
 
 
 @router.get("/chat/fotos/{message_id}")
