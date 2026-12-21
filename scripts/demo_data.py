@@ -1,7 +1,7 @@
 """Fill a LOCAL database with a fictional user, for development, screenshots and the demo.
 
 Everything is invented: profile, measurements, the nutritionist's diets and the eaten days. Foods
-are generic (no brands) with typical macros per 100 g. Nothing here calls Claude.
+are generic (no brands) with typical macros per 100 g and made-up prices. Nothing here calls Claude.
 
     POSTGRES_DB=nutricion_demo uv run python -m scripts.demo_data
 
@@ -21,50 +21,98 @@ from app.migrate import migrate
 # name, category, kcal, protein, carbs, fat (per 100 g)
 FOODS = [
     ("Copos de avena", "Cereales", 372, 13.5, 58.7, 7.0),
-    ("Pan integral", "Panadería", 247, 10.0, 41.0, 3.4),
-    ("Arroz basmati", "Cereales", 356, 8.0, 78.0, 0.9),
-    ("Pasta integral", "Cereales", 348, 13.0, 64.0, 2.5),
-    ("Patata", "Verduras", 77, 2.0, 17.0, 0.1),
-    ("Boniato", "Verduras", 86, 1.6, 20.0, 0.1),
-    ("Pechuga de pollo", "Carne", 110, 23.0, 0.0, 1.5),
-    ("Pechuga de pavo", "Carne", 104, 24.0, 0.5, 0.9),
-    ("Ternera magra", "Carne", 131, 21.0, 0.0, 5.0),
-    ("Lomo de cerdo", "Carne", 152, 21.0, 0.0, 7.5),
+    ("Pan integral", "Pan de molde y otras especialidades", 247, 10.0, 41.0, 3.4),
+    ("Arroz basmati", "Arroz", 356, 8.0, 78.0, 0.9),
+    ("Pasta integral", "Pasta y fideos", 348, 13.0, 64.0, 2.5),
+    ("Patata", "Verdura", 77, 2.0, 17.0, 0.1),
+    ("Boniato", "Verdura", 86, 1.6, 20.0, 0.1),
+    ("Pechuga de pollo", "Aves y pollo", 110, 23.0, 0.0, 1.5),
+    ("Pechuga de pavo", "Aves y pollo", 104, 24.0, 0.5, 0.9),
+    ("Ternera magra", "Vacuno", 131, 21.0, 0.0, 5.0),
+    ("Lomo de cerdo", "Cerdo", 152, 21.0, 0.0, 7.5),
     ("Salmón", "Pescado", 208, 20.0, 0.0, 13.6),
     ("Merluza", "Pescado", 71, 16.0, 0.0, 0.8),
-    ("Atún al natural", "Conservas", 103, 23.5, 0.0, 1.0),
+    ("Atún al natural", "Atún y otras conservas de pescado", 103, 23.5, 0.0, 1.0),
     ("Huevo", "Huevos", 143, 12.6, 0.7, 9.5),
     ("Claras de huevo", "Huevos", 48, 11.0, 0.7, 0.2),
-    ("Yogur natural proteico", "Lácteos", 63, 10.0, 4.0, 0.5),
-    ("Queso fresco batido 0%", "Lácteos", 46, 8.0, 3.5, 0.2),
-    ("Leche semidesnatada", "Lácteos", 46, 3.2, 4.7, 1.6),
-    ("Queso curado", "Lácteos", 402, 26.0, 0.5, 33.0),
+    ("Yogur natural proteico", "Yogures naturales y sabores", 63, 10.0, 4.0, 0.5),
+    ("Queso fresco batido 0%", "Yogures desnatados", 46, 8.0, 3.5, 0.2),
+    ("Leche semidesnatada", "Leche y bebidas vegetales", 46, 3.2, 4.7, 1.6),
+    ("Queso curado", "Queso curado, semicurado y tierno", 402, 26.0, 0.5, 33.0),
     ("Plátano", "Fruta", 89, 1.1, 22.8, 0.3),
     ("Manzana", "Fruta", 52, 0.3, 13.8, 0.2),
     ("Fresas", "Fruta", 32, 0.7, 7.7, 0.3),
     ("Arándanos", "Fruta", 57, 0.7, 14.5, 0.3),
     ("Kiwi", "Fruta", 61, 1.1, 14.7, 0.5),
-    ("Brócoli", "Verduras", 34, 2.8, 6.6, 0.4),
-    ("Espinacas", "Verduras", 23, 2.9, 3.6, 0.4),
-    ("Calabacín", "Verduras", 17, 1.2, 3.1, 0.3),
-    ("Tomate", "Verduras", 18, 0.9, 3.9, 0.2),
-    ("Lechuga", "Verduras", 15, 1.4, 2.9, 0.2),
-    ("Pimiento rojo", "Verduras", 31, 1.0, 6.0, 0.3),
+    ("Brócoli", "Verdura", 34, 2.8, 6.6, 0.4),
+    ("Espinacas", "Verdura", 23, 2.9, 3.6, 0.4),
+    ("Calabacín", "Verdura", 17, 1.2, 3.1, 0.3),
+    ("Tomate", "Verdura", 18, 0.9, 3.9, 0.2),
+    ("Lechuga", "Verdura", 15, 1.4, 2.9, 0.2),
+    ("Pimiento rojo", "Verdura", 31, 1.0, 6.0, 0.3),
     ("Garbanzos cocidos", "Legumbres", 139, 7.0, 20.0, 2.6),
     ("Lentejas cocidas", "Legumbres", 116, 9.0, 20.0, 0.4),
-    ("Aceite de oliva virgen extra", "Aceites", 884, 0.0, 0.0, 100.0),
+    ("Aceite de oliva virgen extra", "Aceite, vinagre y sal", 884, 0.0, 0.0, 100.0),
     ("Aguacate", "Fruta", 160, 2.0, 8.5, 14.7),
-    ("Nueces", "Frutos secos", 654, 15.2, 13.7, 65.2),
-    ("Almendras", "Frutos secos", 579, 21.2, 21.6, 49.9),
-    ("Crema de cacahuete", "Frutos secos", 588, 25.0, 20.0, 50.0),
-    ("Chocolate negro 85%", "Dulces", 580, 11.0, 19.0, 46.0),
-    ("Tortitas de arroz", "Cereales", 387, 8.0, 81.0, 2.8),
-    ("Jamón serrano", "Charcutería", 241, 31.0, 0.0, 13.0),
-    ("Hummus", "Untables", 177, 7.9, 14.3, 9.6),
-    ("Pizza margarita", "Platos preparados", 266, 11.0, 33.0, 10.0),
-    ("Hamburguesa de ternera", "Carne", 254, 17.0, 0.0, 20.0),
-    ("Helado de vainilla", "Dulces", 207, 3.5, 24.0, 11.0),
+    ("Nueces", "Frutos secos y fruta desecada", 654, 15.2, 13.7, 65.2),
+    ("Almendras", "Frutos secos y fruta desecada", 579, 21.2, 21.6, 49.9),
+    ("Crema de cacahuete", "Mermelada y miel", 588, 25.0, 20.0, 50.0),
+    ("Chocolate negro 85%", "Chocolate", 580, 11.0, 19.0, 46.0),
+    ("Tortitas de arroz", "Tortitas", 387, 8.0, 81.0, 2.8),
+    ("Jamón serrano", "Jamón serrano", 241, 31.0, 0.0, 13.0),
+    ("Hummus", "Gazpacho y cremas", 177, 7.9, 14.3, 9.6),
+    ("Pizza margarita", "Pizzas", 266, 11.0, 33.0, 10.0),
+    ("Hamburguesa de ternera", "Hamburguesas y picadas", 254, 17.0, 0.0, 20.0),
+    ("Helado de vainilla", "Helados", 207, 3.5, 24.0, 11.0),
 ]
+
+# What a package looks like in the shopping list: price in euros, size, unit, packaging, drawing
+PACKAGES = {
+    "Copos de avena": (1.35, 0.5, "kg", "Paquete", "bag"),
+    "Pan integral": (1.6, 0.46, "kg", "Paquete", "bread"),
+    "Arroz basmati": (2.2, 1, "kg", "Paquete", "bag"),
+    "Pasta integral": (1.25, 0.5, "kg", "Paquete", "bag"),
+    "Patata": (2.4, 2, "kg", "Malla", "potato"),
+    "Boniato": (1.9, 1, "kg", "Malla", "potato"),
+    "Pechuga de pollo": (4.3, 0.6, "kg", "Bandeja", "meat"),
+    "Pechuga de pavo": (3.9, 0.4, "kg", "Bandeja", "meat"),
+    "Ternera magra": (5.8, 0.35, "kg", "Bandeja", "meat"),
+    "Lomo de cerdo": (3.6, 0.5, "kg", "Bandeja", "meat"),
+    "Salmón": (7.9, 0.35, "kg", "Bandeja", "fish"),
+    "Merluza": (5.4, 0.4, "kg", "Bandeja", "fish"),
+    "Atún al natural": (2.7, 0.24, "kg", "Pack-3", "can"),
+    "Huevo": (2.6, 12, "ud", "Docena", "egg"),
+    "Claras de huevo": (2.1, 0.5, "kg", "Botella", "bottle"),
+    "Yogur natural proteico": (1.7, 0.48, "kg", "Pack-4", "yogurt"),
+    "Queso fresco batido 0%": (1.35, 0.5, "kg", "Tarrina", "tub"),
+    "Leche semidesnatada": (0.95, 1, "l", "Brik", "milk"),
+    "Queso curado": (4.2, 0.25, "kg", "Cuña", "cheese"),
+    "Plátano": (1.8, 1, "kg", "Bolsa", "banana"),
+    "Manzana": (2.1, 1, "kg", "Bolsa", "apple"),
+    "Fresas": (2.9, 0.5, "kg", "Tarrina", "tomato"),
+    "Arándanos": (2.3, 0.225, "kg", "Tarrina", "tub"),
+    "Kiwi": (2.5, 0.6, "kg", "Bandeja", "kiwi"),
+    "Brócoli": (1.2, 0.45, "kg", "Pieza", "broccoli"),
+    "Espinacas": (1.3, 0.3, "kg", "Bolsa", "leaf"),
+    "Calabacín": (0.8, 0.4, "kg", "Pieza", "zucchini"),
+    "Tomate": (1.7, 0.75, "kg", "Bandeja", "tomato"),
+    "Lechuga": (0.95, 0.3, "kg", "Pieza", "leaf"),
+    "Pimiento rojo": (1.4, 0.5, "kg", "Bolsa", "pepper"),
+    "Garbanzos cocidos": (0.85, 0.4, "kg", "Bote", "jar"),
+    "Lentejas cocidas": (0.85, 0.4, "kg", "Bote", "jar"),
+    "Aceite de oliva virgen extra": (4.9, 1, "l", "Botella", "bottle"),
+    "Aguacate": (1.2, 0.2, "kg", "Pieza", "avocado"),
+    "Nueces": (2.6, 0.2, "kg", "Bolsa", "bag"),
+    "Almendras": (2.4, 0.2, "kg", "Bolsa", "bag"),
+    "Crema de cacahuete": (2.9, 0.35, "kg", "Bote", "jar"),
+    "Chocolate negro 85%": (1.5, 0.1, "kg", "Tableta", "bread"),
+    "Tortitas de arroz": (1.1, 0.13, "kg", "Paquete", "bread"),
+    "Jamón serrano": (2.8, 0.12, "kg", "Paquete", "ham"),
+    "Hummus": (1.3, 0.24, "kg", "Tarrina", "tub"),
+    "Pizza margarita": (2.7, 0.4, "kg", "Caja", "cheese"),
+    "Hamburguesa de ternera": (3.2, 0.36, "kg", "Bandeja", "meat"),
+    "Helado de vainilla": (2.4, 1, "l", "Tarrina", "tub"),
+}
 
 # meal -> list of (food, grams) options; the eaten days pick one per meal
 MEALS = {
@@ -118,10 +166,26 @@ def reset(cur: psycopg.Cursor) -> None:
 def insert_foods(cur: psycopg.Cursor) -> dict[str, int]:
     ids = {}
     for n, (name, category, kcal, protein, carbs, fat) in enumerate(FOODS, 1):
+        price, size, unit, packaging, icon = PACKAGES[name]
+        drawing = f"/static/demo/{icon}.svg"
         cur.execute(
             "INSERT INTO foods (mercadona_product_id, name, category, kcal_100g, protein_100g, carbs_100g, "
-            "fat_100g) VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id",
-            (f"demo-{n:03d}", name, category, kcal, protein, carbs, fat),
+            "fat_100g, price, package_size, size_format, packaging, thumbnail) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
+            (
+                f"demo-{n:03d}",
+                name,
+                category,
+                kcal,
+                protein,
+                carbs,
+                fat,
+                price,
+                size,
+                unit,
+                packaging,
+                drawing,
+            ),
         )
         ids[name] = cur.fetchone()[0]
     return ids

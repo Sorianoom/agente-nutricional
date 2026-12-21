@@ -33,6 +33,16 @@ Le dices lo que has comido; Nutri busca en el catálogo con sus herramientas, te
   <img src="docs/img/nutri-chat.gif" alt="Chat de Nutri: el usuario apunta un desayuno, Nutri busca en el catálogo, propone la comida con sus macros y el usuario la confirma" width="85%">
 </p>
 
+### La compra de la semana, pasillo a pasillo
+
+El plan se convierte en una lista con productos exactos del supermercado: cuántos paquetes cubren los gramos, cuánto cuestan y por cuáles puedes cambiarlos. En la tienda los tachas pasillo a pasillo, y lo tachado no se pierde si te quedas sin cobertura.
+
+<p align="center">
+  <img src="docs/img/desktop-compra.png" alt="Lista de la compra en el ordenador: pasillos, tarjetas de producto y panel con alternativas" width="72%">
+  &nbsp;
+  <img src="docs/img/mobile-compra.png" alt="Modo Tienda en el móvil: un pasillo con productos tachados" width="21%">
+</p>
+
 ## Qué hace
 
 - **Hoy:** anillos de kcal y macros (lo comido frente al objetivo, con la compensación incluida), comidas del día y registro rápido.
@@ -40,7 +50,10 @@ Le dices lo que has comido; Nutri busca en el catálogo con sus herramientas, te
 - **Generador de dietas:** un día completo (4 comidas) o una comida suelta; cada comida es un plato de 2 a 6 ingredientes del catálogo con su receta rápida y completa. Solo se acepta si todos los macros quedan dentro del ±5 % del objetivo, con hasta 5 intentos. Las recetas se guardan, también las de los planes de la nutricionista.
 - **Compensación multi-día:** al cerrar un día por encima o por debajo del objetivo, la diferencia se reparte en los 3 días siguientes.
 - **Antojos y correcciones:** mete un antojo en un plato con sus gramos exactos y reajusta el resto del día (uno imposible se rechaza sin llamar a Claude) y deja corregir el último día cerrado.
-- **Chat con Nutri:** respuestas en streaming, conversaciones guardadas y herramientas propias. Las acciones que escriben solo se proponen; tú las confirmas con un botón.
+- **Gustos:** lo que no te gusta, alergias y favoritos. Lo que excluyes se comprueba en el código después de que responda Claude, y un plato que no lo cumple se le devuelve.
+- **Progreso en directo:** al generar un día se ve cada paso (platos elegidos, productos emparejados, ajuste de gramos, reintentos y su motivo).
+- **Lista de la compra:** suma los ingredientes de los días generados o de la semana del plan, elige un producto real de Mercadona para cada uno y recuerda los que cambias. Precio y disponibilidad se comprueban como mucho una vez al día; lo que ya no se vende se sustituye y se avisa.
+- **Chat con Nutri:** respuestas en streaming, conversaciones guardadas y herramientas propias. Puedes mandar la foto de un plato: Nutri estima alimentos y gramos, y tú los corriges antes de guardar. Las acciones que escriben solo se proponen; tú las confirmas con un botón.
 - **Evolución:** peso con media móvil de 3 mediciones, grasa corporal, kcal medias por día registrado de cada semana y cada plan de la nutricionista como su día medio.
 - **Datos de entrada:** los PDF de dietas de la nutricionista y los de composición corporal, y un catálogo de alimentos sincronizado desde una API pública de Mercadona, con alias revisados.
 - **PWA instalable** con página sin conexión, barra lateral en el ordenador y barra inferior en el móvil. También puede ir integrada dentro de otra app (`?embed=1`).
@@ -55,7 +68,7 @@ flowchart LR
         api --> core[Núcleo determinista<br/>TDEE · tolerancia · compensación]
         api --> agents[Llamadas al Agent SDK<br/>macros con IA · generador de dietas]
         api --> chat[Agente de chat Nutri]
-        chat --> tools[Herramientas MCP en proceso<br/>perfil · hoy · historial<br/>evolución · buscar alimentos · proponer comida]
+        chat --> tools[Herramientas MCP en proceso<br/>perfil · hoy · historial · plan<br/>evolución · buscar alimentos<br/>proponer comida o gusto]
     end
 
     core --> db[(PostgreSQL)]
@@ -65,6 +78,9 @@ flowchart LR
 
     pdfs[/PDF de la nutricionista<br/>y de composición corporal/] -->|scripts de ingesta| db
     catalog[/API del catálogo de Mercadona/] -->|sync_foods| db
+    api --> shop[Lista de la compra<br/>paquetes · sustitutos · pasillos]
+    shop --> db
+    shop -->|precio y disponibilidad, una vez al día| store[/Web de Mercadona/]
 ```
 
 | Capa | Qué hace |
@@ -73,6 +89,8 @@ flowchart LR
 | `app/macros.py`, `app/compensation.py` | El núcleo determinista: TDEE real, tolerancia del ±5 % y compensación multi-día. Sin IA. |
 | `app/agent_macros.py`, `app/diet_generator.py` | Llamadas puntuales al Agent SDK con un esquema JSON como salida. |
 | `app/chat.py`, `app/nutri_tools.py` | El chat de Nutri: streaming por SSE, conversaciones en Postgres y herramientas servidas como un servidor MCP en el propio proceso. |
+| `app/shopping.py`, `app/static/compra.js` | La lista de la compra: de gramos a paquetes, sustitutos, pasillos y tachado sin conexión en el móvil. |
+| `app/preferences.py` | Gustos, alergias y favoritos, y la comprobación de lo que propone Claude. |
 | `scripts/` | Ingesta de PDF, sincronización del catálogo, emparejado de alimentos y datos de demo. |
 | `db/migrations/` | Migraciones SQL versionadas que se aplican al arrancar. |
 
@@ -80,9 +98,9 @@ flowchart LR
 
 - **Los números salen del código, no del modelo.** Objetivos, totales, tolerancia y compensación se calculan de forma determinista. Claude propone comidas y explica, y la app comprueba el resultado: un día generado que no cumple el ±5 % se reintenta y nunca se muestra como válido.
 - **Claude Agent SDK con la suscripción y configurado para gastar poco.** Cada llamada no carga ajustes del proyecto (`setting_sources=[]`), no tiene herramientas integradas, usa un `max_turns` bajo y, cuando se puede, un esquema JSON como `output_format`, así que no se desvía y su salida no hay que parsearla.
-- **Herramientas propias con una persona en el bucle.** El chat solo tiene herramientas de lectura y `proponer_comida`, que no guarda nada: crea una acción pendiente que confirmas o descartas en la interfaz.
+- **Herramientas propias con una persona en el bucle.** El chat solo tiene herramientas de lectura y dos que proponen (una comida o un gusto). No guardan nada: crean una acción pendiente que confirmas o descartas en la interfaz.
 - **Lo que se resuelve con cuentas no llega al modelo.** Por ejemplo, un antojo que no cabe en lo que queda del día se rechaza sin llamar a Claude.
-- **Los tests nunca llaman a Claude.** El Agent SDK está simulado en los más de 100 tests de pytest, y la CI (ruff, comprobación de formato y pytest contra un Postgres real) se ejecuta en cada push.
+- **Los tests nunca llaman a Claude.** El Agent SDK está simulado en los más de 150 tests de pytest, y la CI (ruff, comprobación de formato y pytest contra un Postgres real) se ejecuta en cada push.
 
 ## Cómo arrancarlo
 
@@ -114,7 +132,7 @@ uv run ruff check . && uv run ruff format --check .
 
 ## Estado
 
-La app base, el chat, el rediseño y los platos con receta están terminados. Lo siguiente: recetas en el chat, macros a partir de una foto, lista de la compra semanal, resumen semanal y contador de racha. El plan con cada hito y su prueba de aceptación está en [`PLAN.md`](PLAN.md).
+La app base, el chat, los platos con receta, los gustos y la lista de la compra están terminados. Las recetas en el chat y los macros a partir de una foto funcionan y se están probando con comidas reales. Lo siguiente: contador de racha y resumen semanal. El plan con cada hito y su prueba de aceptación está en [`PLAN.md`](PLAN.md).
 
 ## Licencia
 

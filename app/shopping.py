@@ -295,6 +295,7 @@ def _refresh(ids: list[int]) -> None:
     with get_connection() as conn, conn.cursor() as cur:
         cur.execute(
             "SELECT id, mercadona_product_id FROM foods WHERE id = ANY(%s) "
+            "AND left(mercadona_product_id, 5) <> 'demo-' "  # scripts/demo_data.py: invented products
             f"AND (price_checked_at IS NULL OR price_checked_at < now() - interval '{LIVE_MAX_AGE}')",
             (ids,),
         )

@@ -200,3 +200,9 @@ def test_huge_format_is_swapped_for_a_small_one_unless_the_user_picked_it():
     assert line["product"]["name"] == "Jamón serrano lonchas" and line["cost"] == 3.95
     shopping.choose("jamon serrano", whole)
     assert _lines(shopping.build_list())["jamon serrano"][1]["product"]["id"] == whole
+
+
+def test_demo_foods_are_never_looked_up_on_the_website(monkeypatch):
+    monkeypatch.setattr(shopping, "_fetch_live", lambda mid: pytest.fail(f"asked for {mid}"))
+    food_id = _food("demo-001", "Patata", "Verdura", 2.4, 2, "kg")
+    assert shopping.products([food_id])[food_id]["available"]
