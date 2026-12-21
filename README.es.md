@@ -116,6 +116,10 @@ uv run ruff check . && uv run ruff format --check .
 
 La app base, el chat, el rediseño y los platos con receta están terminados. Lo siguiente: recetas en el chat, macros a partir de una foto, lista de la compra semanal, resumen semanal y contador de racha. El plan con cada hito y su prueba de aceptación está en [`PLAN.md`](PLAN.md).
 
+## Licencia
+
+[MIT](LICENSE).
+
 ---
 
 Hecho por [Mario Soriano](https://github.com/Sorianoom). Nutri orienta con tus datos; no sustituye a un profesional sanitario.
