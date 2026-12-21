@@ -35,7 +35,7 @@
   </script>
   {% block head %}{% endblock %}
 </head>
-<body>
+<body class="{% block body_class %}{% endblock %}">
   <div class="app-bg" aria-hidden="true"></div>
 
   <aside class="sidebar glass-thick" aria-label="Navegación">

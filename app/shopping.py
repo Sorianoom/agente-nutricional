@@ -8,6 +8,8 @@ Price, size and availability are checked on Mercadona's public website when need
 
 import json
 import math
+import re
+import time
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
@@ -132,7 +134,7 @@ SECTIONS: list[tuple[str, tuple[str, ...]]] = [
 ]
 SECTION_OF = {category: name for name, categories in SECTIONS for category in categories}
 OTHER = "Otros"
-UNKNOWN = "Sin datos del catálogo"
+UNKNOWN = "Por elegir"  # ingredients without a catalogue product: the user picks one
 ORDER = [name for name, _ in SECTIONS] + [OTHER, UNKNOWN]
 
 
@@ -147,8 +149,44 @@ def add_day(label: str, meals: list[dict]) -> int:
 
 def days() -> list[dict]:
     with get_connection() as conn, conn.cursor() as cur:
-        cur.execute("SELECT id, label, meals, created_at FROM shopping_days ORDER BY id")
-        return [{"id": r[0], "label": r[1], "meals": r[2], "created_at": r[3]} for r in cur.fetchall()]
+        cur.execute("SELECT id, label, meals, created_at, active FROM shopping_days ORDER BY id")
+        return [
+            {"id": r[0], "label": r[1], "meals": r[2], "created_at": r[3], "active": r[4]}
+            for r in cur.fetchall()
+        ]
+
+
+def set_day_active(day_id: int, active: bool) -> None:
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute("UPDATE shopping_days SET active = %s WHERE id = %s", (active, day_id))
+
+
+def add_plan_week() -> None:
+    """The plan's 7 days, once each: the ones already there are switched on again."""
+    existing = {d["label"]: d["id"] for d in days()}
+    for day in plan_week():
+        if day["label"] in existing:
+            set_day_active(existing[day["label"]], True)
+        else:
+            add_day(day["label"], day["meals"])
+
+
+def day_rows() -> list[dict]:
+    """Days as shown in the «Días» panel: short title and what they contain."""
+    rows = []
+    for day in days():
+        plan = re.search(r"^Plan.*d[ií]a (\d+)", day["label"], re.IGNORECASE)
+        count = len(_needs([day]))
+        rows.append(
+            {
+                "id": day["id"],
+                "active": day["active"],
+                "plan": bool(plan),
+                "title": f"Día {plan.group(1)} del plan" if plan else "Día generado",
+                "detail": f"{count} ingredientes" if plan else day["label"].removeprefix("Día generado: "),
+            }
+        )
+    return rows
 
 
 def remove_day(day_id: int) -> None:
@@ -301,6 +339,7 @@ def size_text(product: dict) -> str:
         text = f"{size:g}"
     if product.get("is_variable_weight"):
         text = f"≈ {text}"
+    text = text.replace(".", ",").replace("ud,", "ud.").replace(" ", "\N{NO-BREAK SPACE}")
     return f"{product.get('packaging') or ''} {text}".strip()
 
 
@@ -350,11 +389,30 @@ def _substitute(product: dict, need: dict, gone: bool) -> dict | None:
     return max(fits or found, key=lambda p: (scores[p["id"]], -(p["price"] or 0)), default=None)
 
 
+# Looking for a substitute takes several queries and the list is rebuilt on every tap: remember them a while.
+SUBSTITUTE_TTL = 3600
+_substitutes: dict[tuple, tuple[float, int | None]] = {}
+
+
+def _substitute_id(product: dict, need: dict, gone: bool) -> int | None:
+    key = (product["id"], need["name"], round(need["grams"]), gone)
+    found = _substitutes.get(key)
+    if found is None or time.monotonic() - found[0] > SUBSTITUTE_TTL:
+        better = _substitute(product, need, gone)
+        found = _substitutes[key] = (time.monotonic(), better["id"] if better else None)
+    return found[1]
+
+
 # ---------- Choices, lines and the list ----------
 
 
-def choose(ingredient_key: str, food_id: int) -> None:
-    """The user picked this product for the ingredient: use it now and next time."""
+def choose(ingredient_key: str, food_id: int) -> str:
+    """The user picked this product for the ingredient: use it now and next time. Returns the line's key."""
+    if ingredient_key.startswith("manual:"):  # a loose product: just swap it for the other one
+        with get_connection() as conn, conn.cursor() as cur:
+            cur.execute("DELETE FROM shopping_lines WHERE line_key = %s", (ingredient_key,))
+        add_manual(food_id)
+        return f"manual:{food_id}"
     with get_connection() as conn, conn.cursor() as cur:
         cur.execute(
             "INSERT INTO shopping_choices (ingredient_key, food_id) VALUES (%s, %s) "
@@ -366,6 +424,7 @@ def choose(ingredient_key: str, food_id: int) -> None:
             "ON CONFLICT (line_key) DO UPDATE SET food_id = EXCLUDED.food_id, packages = NULL",
             (ingredient_key, food_id),
         )
+    return ingredient_key
 
 
 def set_packages(line_key: str, packages: int) -> None:
@@ -379,12 +438,16 @@ def set_packages(line_key: str, packages: int) -> None:
             cur.execute("DELETE FROM shopping_lines WHERE line_key = %s AND manual", (line_key,))
 
 
-def toggle(line_key: str) -> None:
+def set_checked(line_key: str, checked: bool) -> None:
+    """In the cart or not. Explicit value (not a toggle) so the phone can safely resend it."""
     with get_connection() as conn, conn.cursor() as cur:
+        if line_key.startswith("manual:"):  # never bring back a product removed meanwhile
+            cur.execute("UPDATE shopping_lines SET checked = %s WHERE line_key = %s", (checked, line_key))
+            return
         cur.execute(
-            "INSERT INTO shopping_lines (line_key, checked) VALUES (%s, true) "
-            "ON CONFLICT (line_key) DO UPDATE SET checked = NOT shopping_lines.checked",
-            (line_key,),
+            "INSERT INTO shopping_lines (line_key, checked) VALUES (%s, %s) "
+            "ON CONFLICT (line_key) DO UPDATE SET checked = EXCLUDED.checked",
+            (line_key, checked),
         )
 
 
@@ -420,8 +483,10 @@ def _needs(day_list: list[dict]) -> dict[str, dict]:
 
 
 def build_list(day_list: list[dict] | None = None, refresh: bool = True) -> dict:
-    """{sections: [{section, lines}], total, count, checked}. Each line: one product to buy."""
-    day_list = days() if day_list is None else day_list
+    """{sections: [{section, lines}], total, count, checked}. Each line: one product to buy.
+
+    Lines with 0 packages stay in their aisle marked «home» (the user already has it)."""
+    day_list = [d for d in days() if d["active"]] if day_list is None else day_list
     needs = _needs(day_list)
     with get_connection() as conn, conn.cursor() as cur:
         cur.execute("SELECT ingredient_key, food_id FROM shopping_choices")
@@ -466,11 +531,11 @@ def build_list(day_list: list[dict] | None = None, refresh: bool = True) -> dict
             continue
         gone = not product["available"]
         if gone or _oversize(product, line["need"]["grams"]) > MAX_OVERSIZE:
-            better = _substitute(product, line["need"], gone)
-            if better:
-                line["food_id"], line["replaced"] = better["id"], product["name"]
+            better_id = _substitute_id(product, line["need"], gone)
+            if better_id:
+                line["food_id"], line["replaced"] = better_id, product["name"]
                 line["replaced_why"] = "ya no se vende" if gone else "es un formato demasiado grande"
-                catalogue[better["id"]] = better
+    catalogue |= products([li["food_id"] for li in lines if li["food_id"] not in catalogue], refresh=False)
     total, sections = 0.0, {}
     for line in lines:
         product = catalogue.get(line["food_id"])
@@ -479,29 +544,26 @@ def build_list(day_list: list[dict] | None = None, refresh: bool = True) -> dict
             unit = (line["need"]["unit"] or {}).get("unit_grams")
             line["packages"] = packages_for(line["need"]["grams"], product, unit)
         line["packages"] = line["packages"] if line["packages"] is not None else 1
+        line["home"] = line["packages"] == 0
         line["cost"] = round(line["packages"] * product["price"], 2) if product and product["price"] else None
         if line["need"]:
             line["need"]["grams"] = round(line["need"]["grams"])
         if line["cost"] and line["packages"] > 0:
             total += line["cost"]
-        if not product:
-            section = UNKNOWN
-        elif line["packages"] == 0:
-            section = "Ya lo tengo"
-        else:
-            section = SECTION_OF.get(product["category"] or "", OTHER)
+        section = SECTION_OF.get(product["category"] or "", OTHER) if product else UNKNOWN
         sections.setdefault(section, []).append(line)
-    order = ORDER + ["Ya lo tengo"]
     return {
         "sections": [
             {
                 "section": name,
+                "count": sum(1 for li in sections[name] if not li["home"]),
+                "total": round(sum(li["cost"] or 0 for li in sections[name]), 2),
                 "lines": sorted(
                     sections[name],
                     key=lambda li: _key((li["product"] or {}).get("name") or li["need"]["name"]),
                 ),
             }
-            for name in order
+            for name in ORDER
             if name in sections
         ],
         "total": round(total, 2),
@@ -525,16 +587,71 @@ def options(ingredient: str, current_id: int | None, limit: int = 10) -> list[di
     return [found[i] for i in dict.fromkeys(ids) if i in found and found[i]["available"]]
 
 
-def search(text: str, limit: int = 12) -> list[dict]:
-    text = text.strip()
-    if len(text) < 2:
+_ACCENTS = ("áéíóúüàèòç", "aeiouuaeoc")
+
+
+def _plain(text: str) -> str:
+    return text.lower().translate(str.maketrans(*_ACCENTS))
+
+
+def search(text: str, limit: int = 14) -> list[dict]:
+    """Catalogue products with every word typed (accents do not matter), closest names first."""
+    words = [w for w in _plain(text).split() if w]
+    if len("".join(words)) < 2:
         return []
+    plain_name = f"translate(lower(name), '{_ACCENTS[0]}', '{_ACCENTS[1]}')"
+    likes = [f"%{w.replace('%', '').replace('_', '')}%" for w in words]
     with get_connection() as conn, conn.cursor() as cur:
         cur.execute(
-            "SELECT id FROM foods WHERE name ILIKE %s OR similarity(name, %s) > 0.25 "
-            "ORDER BY (name ILIKE %s) DESC, similarity(name, %s) DESC LIMIT %s",
-            (f"%{text}%", text, f"{text}%", text, limit),
+            f"SELECT id FROM foods WHERE {plain_name} LIKE ALL(%s) "
+            f"ORDER BY ({plain_name} LIKE %s) DESC, similarity(name, %s) DESC, price LIMIT %s",
+            (likes, f"{words[0]}%", text, limit),
         )
         ids = [r[0] for r in cur.fetchall()]
     found = products(ids)
-    return [found[i] for i in ids if i in found and found[i]["available"]]
+    return [found[i] for i in ids if i in found and found[i]["available"] and found[i]["price"]]
+
+
+def find_line(shop: dict, key: str) -> dict | None:
+    return next((li for s in shop["sections"] for li in s["lines"] if li["key"] == key), None)
+
+
+def alternatives(line: dict, limit: int = 6) -> list[dict]:
+    """Other products for this line, each with the packages and cost that cover the same grams."""
+    need, current = line["need"], line["product"]
+    name = need["name"] if need else current["name"]
+    stems = {w[:5] for w in _key(name).split() if len(w) > 3}
+    section = SECTION_OF.get(current["category"] or "") if current else None
+
+    def related(product: dict) -> bool:
+        """Same aisle or a word in common («pan de agua» is not an «aguacate»)."""
+        same_aisle = section is not None and SECTION_OF.get(product["category"] or "") == section
+        return same_aisle or any(w[:5] in stems for w in _key(product["name"]).split())
+
+    found = options(name, current["id"] if current else None)
+    result = []
+    for product in [p for p in found if related(p)] or found:
+        if (current and product["id"] == current["id"]) or not product["price"]:
+            continue
+        unit = ((need or {}).get("unit") or {}).get("unit_grams")
+        packages = packages_for(need["grams"], product, unit) if need else 1
+        result.append({**product, "packages": packages, "cost": packages * product["price"]})
+    return result[:limit]
+
+
+def eur(amount: float | None) -> str:
+    return (
+        "Sin precio"
+        if amount is None
+        else f"{amount:.2f} €".replace(".", ",").replace(" ", "\N{NO-BREAK SPACE}")
+    )
+
+
+def weight(grams: float) -> str:
+    text = f"{grams / 1000:.2f} kg".replace(".", ",") if grams >= 1000 else f"{grams:g} g"
+    return text.replace(" ", "\N{NO-BREAK SPACE}")
+
+
+def short_name(name: str) -> str:
+    """Almost everything is «Hacendado»: without it the names fit on the cards."""
+    return name.replace(" Hacendado", "").strip()

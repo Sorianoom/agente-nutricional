@@ -6,7 +6,7 @@ from datetime import date, datetime
 
 import anyio
 from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -780,10 +780,13 @@ def cerrar_dia(request: Request):
     return HTMLResponse('<div class="card"><p><span class="badge good">Día cerrado</span></p></div>')
 
 
+def _compra_render(template: str, **context) -> str:
+    helpers = {name: getattr(shopping, name) for name in ("eur", "weight", "size_text", "short_name")}
+    return templates.get_template(template).render({**helpers, **context})
+
+
 def _compra_body() -> str:
-    return templates.get_template("_compra_body.html").render(
-        {"days": shopping.days(), "shop": shopping.build_list(), "size_text": shopping.size_text}
-    )
+    return _compra_render("_compra_body.html", shop=shopping.build_list())
 
 
 @app.get("/compra")
@@ -809,12 +812,22 @@ async def compra_add_day(request: Request):
     )
 
 
+@app.get("/compra/dias")
+def compra_days():
+    """Panel «Días»: which days the list covers."""
+    shop = shopping.build_list(refresh=False)
+    return HTMLResponse(_compra_render("_compra_dias.html", days=shopping.day_rows(), shop=shop))
+
+
 @app.post("/compra/plan")
 def compra_add_plan():
-    already = {d["label"] for d in shopping.days()}  # pressing it twice must not double the list
-    for day in shopping.plan_week():
-        if day["label"] not in already:
-            shopping.add_day(day["label"], day["meals"])
+    shopping.add_plan_week()
+    return HTMLResponse(_compra_body())
+
+
+@app.post("/compra/{day_id}/activar")
+def compra_day_active(day_id: int, active: bool = Form(...)):
+    shopping.set_day_active(day_id, active)
     return HTMLResponse(_compra_body())
 
 
@@ -830,20 +843,14 @@ def compra_clear():
     return HTMLResponse(_compra_body())
 
 
-@app.get("/compra/opciones")
-def compra_options(key: str, name: str, current: int | None = None):
-    """Mercadona products to pick for one ingredient."""
-    found = shopping.options(name, current)
+@app.get("/compra/producto")
+def compra_product(key: str):
+    """Panel of one line: packages, why it was replaced and other Mercadona products to pick."""
+    line = shopping.find_line(shopping.build_list(refresh=False), key)
+    if line is None:
+        raise HTTPException(status_code=404, detail="Ese producto ya no está en la lista")
     return HTMLResponse(
-        templates.get_template("_compra_options.html").render(
-            {
-                "key": key,
-                "items": found,
-                "current": current,
-                "size_text": shopping.size_text,
-                "mode": "choose",
-            }
-        )
+        _compra_render("_compra_producto.html", li=line, alternatives=shopping.alternatives(line))
     )
 
 
@@ -859,24 +866,34 @@ def compra_packages(key: str = Form(...), packages: int = Form(...)):
     return HTMLResponse(_compra_body())
 
 
-@app.post("/compra/tachar")
-def compra_toggle(key: str = Form(...)):
-    shopping.toggle(key)
-    return HTMLResponse(_compra_body())
+@app.post("/compra/tachar", status_code=204)
+def compra_check(key: str = Form(...), checked: bool = Form(...)):
+    """The page is already updated on the phone: only store it."""
+    shopping.set_checked(key, checked)
+    return Response(status_code=204)
 
 
 @app.get("/compra/buscar")
-def compra_search(q: str = ""):
+def compra_search(q: str = "", key: str = ""):
+    """Search the catalogue: to add a loose product, or (key) to pick one for that line."""
+    shop = shopping.build_list(refresh=False)
+    lines = [(s["section"], li) for s in shop["sections"] for li in s["lines"]]
+    in_list = {li["product"]["id"] for _, li in lines if li["product"]}
+    found = shopping.search(q)
     return HTMLResponse(
-        templates.get_template("_compra_options.html").render(
-            {
-                "key": None,
-                "items": shopping.search(q),
-                "current": None,
-                "size_text": shopping.size_text,
-                "mode": "add",
-                "query": q,
-            }
+        _compra_render(
+            "_compra_buscar.html",
+            q=q.strip(),
+            key=key,
+            replacing=shopping.find_line(shop, key) if key else None,
+            mine=[]
+            if key
+            else [
+                (s, li)
+                for s, li in lines
+                if li["product"] and li["product"]["id"] in {p["id"] for p in found}
+            ],
+            found=[p for p in found if p["id"] not in in_list],
         )
     )
 

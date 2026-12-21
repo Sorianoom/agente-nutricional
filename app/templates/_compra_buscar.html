@@ -1,0 +1,24 @@
+{# Resultados del buscador: añadir un producto suelto o, con key, elegirlo para esa línea. #}
+{% macro row(p, second) %}
+  <span class="cp-thumb">{% if p.thumbnail %}<img src="{{ p.thumbnail }}" alt="" loading="lazy">{% endif %}</span>
+  <div><b>{{ short_name(p.name) }}</b><small>{{ eur(p.price) }} · {{ size_text(p) }}<br>{{ second }}</small></div>
+{% endmacro %}
+{% if q | length < 2 %}
+<p class="cp-help">{% if replacing %}Busca el producto que quieres para «{{ (replacing.need.name if replacing.need else replacing.product.name) | lower }}».{% else %}Escribe el nombre de un producto. Lo añadimos a su pasillo.{% endif %}</p>
+{% elif not mine and not found %}
+<p class="cp-help">No hay productos con «{{ q }}». Prueba con una palabra más corta.</p>
+{% endif %}
+{% if mine %}
+<h2>Ya en tu lista</h2>
+<ul class="cp-rows">{% for section, li in mine %}<li>{{ row(li.product, section) }}<button type="button" class="cp-soft" data-show="{{ li.key }}">Ver</button></li>{% endfor %}</ul>
+{% endif %}
+{% if found %}
+<h2>En Mercadona</h2>
+<ul class="cp-rows">
+  {% for p in found %}
+  <li>{{ row(p, (p.kcal_100g or 0) | round | int ~ " kcal · " ~ ("%g" | format(p.protein_100g or 0) | replace(".", ",")) ~ " g prot./100 g") }}
+    {% if key %}<button type="button" class="cp-soft" data-then="product" data-follow="{{ 'manual:' ~ p.id if key.startswith('manual:') else key }}" hx-post="/compra/elegir" hx-vals='{{ {"key": key, "food_id": p.id} | tojson }}' hx-target="#compra" hx-swap="outerHTML">Elegir</button>
+    {% else %}<button type="button" class="cp-soft" hx-post="/compra/anadir" hx-vals='{"food_id": {{ p.id }}}' hx-target="#compra" hx-swap="outerHTML">Añadir</button>{% endif %}</li>
+  {% endfor %}
+</ul>
+{% endif %}

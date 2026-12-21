@@ -17,6 +17,7 @@ LIVE = {}  # mercadona id -> what the website would answer (None = no longer sol
 @pytest.fixture(autouse=True)
 def fake_mercadona(monkeypatch):
     LIVE.clear()
+    shopping._substitutes.clear()
     monkeypatch.setattr(shopping, "_fetch_live", lambda mid: LIVE.get(mid, {}))
 
 
@@ -92,7 +93,7 @@ def test_three_days_one_line_per_ingredient_with_packages_and_price():
         lines["arroz basmati"][1]["packages"] == 1 and lines["arroz basmati"][0] == "Arroz, legumbres y pasta"
     )
     assert lines["huevo"][1]["packages"] == 1  # 360 g = 6 eggs, one box of 12
-    assert lines["cebolla"][0] == "Sin datos del catálogo"
+    assert lines["cebolla"][0] == "Por elegir"
     assert shop["total"] == round(2 * 4.5 + 2.1 + 3.05, 2)
 
 
@@ -111,10 +112,12 @@ def test_quantity_have_it_and_tick():
     ids = _seed()
     shopping.add_day("día", _day(ids, 200, 80, 120))
     client.post("/compra/cantidad", data={"key": "arroz basmati", "packages": 0})
-    client.post("/compra/tachar", data={"key": "huevo"})
+    for _ in range(2):  # the phone may send it twice after losing coverage
+        assert client.post("/compra/tachar", data={"key": "huevo", "checked": "true"}).status_code == 204
     shop = shopping.build_list()
     lines = _lines(shop)
-    assert lines["arroz basmati"][0] == "Ya lo tengo" and lines["huevo"][1]["checked"]
+    assert lines["arroz basmati"][1]["home"] and lines["huevo"][1]["checked"]
+    assert lines["arroz basmati"][0] == "Arroz, legumbres y pasta"  # stays in its aisle
     assert shop["checked"] == 1
 
 
@@ -123,18 +126,41 @@ def test_search_and_add_by_hand():
     html = client.get("/compra/buscar", params={"q": "huevos"}).text
     assert "Huevos grandes L" in html and "Añadir" in html
     body = client.post("/compra/anadir", data={"food_id": ids["egg"]}).text
-    assert "Añadido a mano" in body and "3,05 €" in body
+    assert "Huevos grandes L" in body and "3,05\N{NO-BREAK SPACE}€" in body
+    assert "Ya en tu lista" in client.get("/compra/buscar", params={"q": "huevos"}).text
 
 
-def test_options_and_products_no_longer_sold():
+def test_product_panel_offers_only_what_is_sold():
     ids = _seed()
     LIVE["p4"] = None
-    html = client.get(
-        "/compra/opciones",
-        params={"key": "pechuga de pollo", "name": "Pechuga de pollo", "current": ids["chicken"]},
-    ).text
-    assert "Filetes de pechuga de pollo" in html and "Elegido" in html
+    shopping.add_day("día", _day(ids, 200, 80, 120))
+    html = client.get("/compra/producto", params={"key": "pechuga de pollo"}).text
+    assert "Filetes de pechuga de pollo" in html and "Buscar otro" in html
     assert "Solomillos de pechuga de pollo" not in html
+    assert client.get("/compra/producto", params={"key": "no existe"}).status_code == 404
+
+
+def test_switching_a_day_off_recalculates_without_deleting_it():
+    ids = _seed()
+    first = shopping.add_day("Plan de la nutricionista · Dia 1", _day(ids, 600, 80, 120))
+    shopping.add_day("Día generado: Pollo", _day(ids, 600, 80, 120))
+    client.post(f"/compra/{first}/activar", data={"active": "false"})
+    assert _lines(shopping.build_list())["pechuga de pollo"][1]["need"]["grams"] == 600
+    html = client.get("/compra/dias").text
+    assert "Día 1 del plan" in html and "Día generado" in html and 'aria-checked="false"' in html
+    client.post(f"/compra/{first}/activar", data={"active": "true"})
+    assert _lines(shopping.build_list())["pechuga de pollo"][1]["need"]["grams"] == 1200
+
+
+def test_replacing_a_loose_product_swaps_it():
+    ids = _seed()
+    shopping.add_manual(ids["egg"])
+    client.post("/compra/elegir", data={"key": f"manual:{ids['egg']}", "food_id": ids["chicken"]})
+    assert list(_lines(shopping.build_list())) == [f"manual:{ids['chicken']}"]
+
+
+def test_empty_list_page():
+    assert "No hay nada que comprar" in client.get("/compra").text
 
 
 def test_packages_for():
