@@ -12,4 +12,9 @@
   <p><span class="badge bad">fuera de margen tras {{ day.attempts }} intentos</span> — sigue cambiando comidas hasta que cuadre.</p>
   <button disabled>Guardar este día como comido</button>
   {% endif %}
+  <div id="compra-add">
+    <button type="button" class="secondary" hx-post="/compra/dia" hx-include="#day-state" hx-target="#compra-add" hx-swap="innerHTML">
+      Añadir a la lista de la compra <span class="htmx-indicator"></span>
+    </button>
+  </div>
 </div>

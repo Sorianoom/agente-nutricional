@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}Lista de la compra · Nutri{% endblock %}
+{% block content %}
+<h1>Lista de la compra</h1>
+<p class="muted">Suma los ingredientes de los días que añadas y los ordena por secciones de Mercadona. Añade días desde <a href="/generar-dieta">Generar dieta</a> o la semana del plan de tu nutricionista.</p>
+{{ body | safe }}
+{% endblock %}

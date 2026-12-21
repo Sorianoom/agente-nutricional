@@ -383,3 +383,15 @@ button.htmx-request { pointer-events: none; opacity: 0.85; }
   all: unset; cursor: pointer; color: var(--color-brand); font-weight: 600; margin-left: 0.35rem; text-decoration: underline;
 }
 .dish-extras { margin: 0.1rem 0 0.35rem; }
+
+/* ---------- Lista de la compra ---------- */
+.shop-list, .shop-days { list-style: none; margin: 0; padding: 0; }
+.shop-list li { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.45rem 0; border-bottom: 1px solid var(--color-line); }
+.shop-list li:last-child { border-bottom: 0; }
+.shop-list label { display: flex; align-items: center; gap: 0.6rem; cursor: pointer; flex-direction: row; }
+.shop-list input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--color-brand); flex: none; }
+.shop-list input:checked + .shop-name { text-decoration: line-through; color: var(--color-mute); }
+.shop-qty { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.shop-qty small { display: block; }
+.shop-days li { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; font-size: 14px; padding: 0.2rem 0; }
+.shop-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }

@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from app import assets, jobs, preferences, recipes
+from app import assets, jobs, preferences, recipes, shopping
 from app.agent_macros import compute_agent_macro_target
 from app.compensation import (
     apply_pending_compensation,
@@ -778,6 +778,55 @@ def cerrar_dia(request: Request):
     real_totals = get_today_totals()
     close_day_and_check_compensation(real_totals, target)
     return HTMLResponse('<div class="card"><p><span class="badge good">Día cerrado</span></p></div>')
+
+
+def _compra_body() -> str:
+    return templates.get_template("_compra_body.html").render(
+        {"days": shopping.days(), "sections": shopping.build_list()}
+    )
+
+
+@app.get("/compra")
+def compra_page(request: Request):
+    return HTMLResponse(
+        templates.get_template("compra.html").render({"request": request, "body": _compra_body()})
+    )
+
+
+@app.post("/compra/dia")
+async def compra_add_day(request: Request):
+    """«Añadir a la lista de la compra» from Generar dieta: the day as it is on screen."""
+    form = dict((await request.form()).items())
+    meals = [_meal_from_form_fields(form, name) for name in MEAL_NAMES if f"meal_{name}_json" in form]
+    if not meals:
+        raise HTTPException(status_code=400, detail="No hay comidas que añadir")
+    titles = " · ".join(m.get("title") or m.get("food_item", "") for m in meals)
+    shopping.add_day(f"Día generado: {titles}", meals)
+    count = len(shopping.days())
+    return HTMLResponse(
+        f'<p class="small taste-done">Añadido. Tu lista tiene {count} día{"s" if count != 1 else ""}. '
+        '<a href="/compra">Ver la lista de la compra</a></p>'
+    )
+
+
+@app.post("/compra/plan")
+def compra_add_plan():
+    week = shopping.plan_week()
+    for day in week:
+        shopping.add_day(day["label"], day["meals"])
+    return HTMLResponse(_compra_body())
+
+
+@app.post("/compra/{day_id}/quitar")
+def compra_remove_day(day_id: int):
+    shopping.remove_day(day_id)
+    return HTMLResponse(_compra_body())
+
+
+@app.post("/compra/vaciar")
+def compra_clear():
+    shopping.clear()
+    return HTMLResponse(_compra_body())
 
 
 @app.get("/gustos")

@@ -1,0 +1,57 @@
+{# Lista de la compra: secciones con productos sumados y los días de los que sale. #}
+<div id="compra" data-version="{{ days | map(attribute='id') | join('-') }}">
+  {% if sections %}
+  {% for s in sections %}
+  <section class="card shop-section">
+    <h2>{{ s.section }}</h2>
+    <ul class="shop-list">
+      {% for it in s["items"] %}
+      <li>
+        <label>
+          <input type="checkbox" data-item="{{ it.food_id or it.name }}">
+          <span class="shop-name">{{ it.product or it.name }}{% if it.product and it.product | lower != it.name | lower %}<small class="muted"> · para {{ it.name | lower }}</small>{% endif %}</span>
+        </label>
+        <span class="shop-qty">{% if it.grams >= 1000 %}{{ "%.2f" | format(it.grams / 1000) | replace(".", ",") }} kg{% else %}{{ it.grams }} g{% endif %}
+          {% if it.units %}<small class="muted">≈ {{ (it.units | int) if it.units == (it.units | int) else (it.units | string | replace(".5", "½") | replace("0½", "½")) }} {{ it.unit.unit_name if it.units <= 1 else it.unit.unit_plural }}</small>{% endif %}
+        </span>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endfor %}
+  {% else %}
+  <div class="card"><p>La lista está vacía.</p></div>
+  {% endif %}
+
+  <section class="card">
+    <h2>Días en la lista ({{ days | length }})</h2>
+    {% if days %}
+    <ul class="shop-days">
+      {% for d in days %}
+      <li><span>{{ d.label }}</span>
+        <button type="button" class="chip-x" aria-label="Quitar este día" hx-post="/compra/{{ d.id }}/quitar" hx-target="#compra" hx-swap="outerHTML">×</button></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    <div class="shop-actions">
+      <button type="button" class="secondary" hx-post="/compra/plan" hx-target="#compra" hx-swap="outerHTML">Añadir la semana del plan de la nutricionista</button>
+      {% if days %}<button type="button" class="secondary" hx-post="/compra/vaciar" hx-target="#compra" hx-swap="outerHTML" hx-confirm="¿Vaciar la lista de la compra?">Vaciar la lista</button>{% endif %}
+    </div>
+  </section>
+</div>
+<script>
+// Las casillas se guardan en el móvil; si cambian los días de la lista, se empieza de cero.
+(() => {
+  const box = document.getElementById("compra");
+  const key = "nutri-compra-" + box.dataset.version;
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(key) || "{}"); } catch {}
+  box.querySelectorAll("input[data-item]").forEach((c) => {
+    c.checked = !!done[c.dataset.item];
+    c.addEventListener("change", () => {
+      done[c.dataset.item] = c.checked;
+      try { localStorage.setItem(key, JSON.stringify(done)); } catch {}
+    });
+  });
+})();
+</script>
