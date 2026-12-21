@@ -32,6 +32,9 @@ def profile_and_target() -> dict:
     result: dict[str, Any] = {"profile": profile, "compensation": core.get_active_compensation()}
     try:
         formula = core.apply_pending_compensation(core.compute_formula_macro_target(profile))
+        closed = core.closures.get(date.today())
+        if closed:  # once closed, the day keeps the target it was compared with
+            formula |= closed["target"]
         result["target_today"] = {key: formula[key] for key in MACROS} | {"method": formula["method_label"]}
     except ValueError:
         result["target_today"] = None

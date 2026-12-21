@@ -2,11 +2,9 @@ from datetime import date, timedelta
 
 from app.compensation import (
     apply_pending_compensation,
-    close_day_and_check_compensation,
     compute_delta,
     create_or_merge_compensation,
     get_active_compensation,
-    replace_or_clear_after_correction,
 )
 from app.db import get_connection
 
@@ -27,23 +25,6 @@ def test_compute_delta_subtracts_target_from_real():
         "carbs_g_delta": 10.0,
         "fat_g_delta": 10.0,
     }
-
-
-def test_close_day_within_tolerance_creates_nothing():
-    _clear_compensation()
-    real = {k: v * 1.02 for k, v in TARGET.items()}
-    close_day_and_check_compensation(real, TARGET)
-    assert get_active_compensation() is None
-
-
-def test_close_day_out_of_tolerance_creates_compensation():
-    _clear_compensation()
-    real = {"kcal": 2300.0, "protein_g": 150.0, "carbs_g": 200.0, "fat_g": 60.0}
-    close_day_and_check_compensation(real, TARGET)
-    active = get_active_compensation()
-    assert active is not None
-    assert active["kcal_delta"] == 300.0
-    assert active["days_total"] == 3
 
 
 def test_apply_pending_compensation_adjusts_target():
@@ -97,33 +78,3 @@ def test_create_or_merge_sums_remaining_fraction_of_previous_delta():
     active = get_active_compensation()
     assert active["kcal_delta"] == 350.0
     assert active["days_total"] == 3
-
-
-def test_replace_or_clear_after_correction_deletes_when_now_within_tolerance():
-    _clear_compensation()
-    create_or_merge_compensation(
-        {
-            "kcal_delta": 300.0,
-            "protein_g_delta": 0.0,
-            "carbs_g_delta": 0.0,
-            "fat_g_delta": 0.0,
-        }
-    )
-    replace_or_clear_after_correction(dict(TARGET), TARGET)
-    assert get_active_compensation() is None
-
-
-def test_replace_or_clear_after_correction_updates_delta_when_still_off():
-    _clear_compensation()
-    create_or_merge_compensation(
-        {
-            "kcal_delta": 300.0,
-            "protein_g_delta": 0.0,
-            "carbs_g_delta": 0.0,
-            "fat_g_delta": 0.0,
-        }
-    )
-    corrected_real = {"kcal": 2150.0, "protein_g": 150.0, "carbs_g": 200.0, "fat_g": 60.0}
-    replace_or_clear_after_correction(corrected_real, TARGET)
-    active = get_active_compensation()
-    assert active["kcal_delta"] == 150.0

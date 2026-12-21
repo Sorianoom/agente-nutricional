@@ -37,6 +37,36 @@
   </div>
 </section>
 
+{% set s = closing.streak %}
+<section class="card streak {{ 'lit' if s.current }}" aria-label="Racha">
+  <span class="streak-flame">{{ icon("racha") }}</span>
+  <div class="streak-text">
+    <strong>{% if s.current %}{{ s.current }} {{ "día seguido" if s.current == 1 else "días seguidos" }}{% elif s.best %}Racha a cero{% else %}Sin racha todavía{% endif %}</strong>
+    <span class="muted small">
+      {% if closing.changed %}Has cambiado comidas después de cerrar.
+      {% elif closing.closed and closing.closed.within %}Hoy, cerrado dentro del ±5 %.
+      {% elif closing.closed %}Hoy, fuera: {{ closing.off | join(", ") }}. Lo compensas desde mañana.
+      {% elif closing.yesterday_open %}Ayer no cerraste el día.
+      {% elif s.current %}Cierra hoy dentro del ±5 % para sumar otro.
+      {% else %}Empieza al cerrar un día dentro del ±5 %.{% endif %}
+      {% if s.best > s.current %}Tu mejor racha: {{ s.best }}.{% endif %}
+    </span>
+  </div>
+  <ol class="streak-week" aria-label="Últimos 7 días">
+    {% for d in s.week %}
+    <li class="{{ d.state }} {{ 'today' if d.today }}"><i>{% if d.state == "ok" %}{{ icon("check") }}{% elif d.state == "off" %}{{ icon("close") }}{% endif %}</i>{{ d.letter }}<span class="sr-only">: {{ {"ok": "dentro", "off": "fuera", "open": "sin cerrar"}[d.state] }}</span></li>
+    {% endfor %}
+  </ol>
+  {% if closing.yesterday_open or closing.changed or (logged and not closing.closed) %}
+  <div class="streak-actions">
+    {% if closing.yesterday_open %}<button type="button" class="secondary" hx-post="/hoy/cerrar" hx-vals='{"day": "ayer"}' hx-target="#hoy" hx-swap="innerHTML">Cerrar ayer</button>{% endif %}
+    {% if closing.changed %}<button type="button" class="secondary" hx-post="/hoy/cerrar" hx-target="#hoy" hx-swap="innerHTML">Cerrar de nuevo</button>
+    {% elif logged and not closing.closed %}<button type="button" class="secondary" hx-post="/hoy/cerrar" hx-target="#hoy" hx-swap="innerHTML"
+            hx-confirm="¿Has terminado de comer por hoy? Llevas {{ rings.kcal.value }}{% if rings.kcal.target %} de {{ rings.kcal.target }}{% endif %} kcal. Si te has desviado, se compensa en los 3 días siguientes.">Cerrar el día</button>{% endif %}
+  </div>
+  {% endif %}
+</section>
+
 <nav class="actions" aria-label="Acciones rápidas">
   <a class="action glass" href="#registrar">{{ icon("registrar") }}<span>Registrar</span></a>
   <a class="action glass" href="/generar-dieta">{{ icon("generar") }}<span>Generar día</span></a>
@@ -96,12 +126,6 @@
     </details>
     {% endif %}
 
-    {% if logged %}
-    <div class="close-day">
-      <button class="secondary" hx-post="/cerrar-dia" hx-target="closest .close-day" hx-swap="innerHTML"
-              hx-confirm="¿Cerrar el día? Si te has desviado, se compensará en los próximos días.">Cerrar el día</button>
-    </div>
-    {% endif %}
   </section>
 </div>
 <script>

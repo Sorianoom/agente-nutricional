@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 from fastapi.testclient import TestClient
 
@@ -101,4 +101,6 @@ def test_cerrar_dia_creates_compensation_when_out_of_tolerance(monkeypatch):
 
     response = client.post("/cerrar-dia")
     assert response.status_code == 200
-    assert get_active_compensation() is not None
+    assert "fuera del ±5 %" in response.text
+    assert get_active_compensation() is None  # it starts tomorrow
+    assert get_active_compensation(date.today() + timedelta(days=1)) is not None

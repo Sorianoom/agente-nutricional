@@ -49,6 +49,7 @@ El plan se convierte en una lista con productos exactos del supermercado: cuánt
 - **Macros objetivo:** un TDEE determinista a partir de los cambios reales de peso y lo comido, y una recomendación opcional de Claude con una explicación breve.
 - **Generador de dietas:** un día completo (4 comidas) o una comida suelta; cada comida es un plato de 2 a 6 ingredientes del catálogo con su receta rápida y completa. Solo se acepta si todos los macros quedan dentro del ±5 % del objetivo, con hasta 5 intentos. Las recetas se guardan, también las de los planes de la nutricionista.
 - **Compensación multi-día:** al cerrar un día por encima o por debajo del objetivo, la diferencia se reparte en los 3 días siguientes.
+- **Racha:** días seguidos cerrados dentro del ±5 % del objetivo de cada día, con los últimos 7 a la vista. Si se te olvida cerrar uno, puedes hacerlo al día siguiente.
 - **Antojos y correcciones:** mete un antojo en un plato con sus gramos exactos y reajusta el resto del día (uno imposible se rechaza sin llamar a Claude) y deja corregir el último día cerrado.
 - **Gustos:** lo que no te gusta, alergias y favoritos. Lo que excluyes se comprueba en el código después de que responda Claude, y un plato que no lo cumple se le devuelve.
 - **Progreso en directo:** al generar un día se ve cada paso (platos elegidos, productos emparejados, ajuste de gramos, reintentos y su motivo).
@@ -132,7 +133,7 @@ uv run ruff check . && uv run ruff format --check .
 
 ## Estado
 
-La app base, el chat, los platos con receta, los gustos y la lista de la compra están terminados. Las recetas en el chat y los macros a partir de una foto funcionan y se están probando con comidas reales. Lo siguiente: contador de racha y resumen semanal. El plan con cada hito y su prueba de aceptación está en [`PLAN.md`](PLAN.md).
+La app base, el chat, los platos con receta, los gustos y la lista de la compra están terminados. Las recetas en el chat y los macros a partir de una foto funcionan y se están probando con comidas reales. Lo siguiente: resumen semanal. El plan con cada hito y su prueba de aceptación está en [`PLAN.md`](PLAN.md).
 
 ## Licencia
 

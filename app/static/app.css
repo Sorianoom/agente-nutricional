@@ -229,6 +229,27 @@ th { color: var(--color-mute); font-weight: 600; font-size: 12px; text-transform
 }
 html.embed .page { padding-left: 0.75rem; padding-right: 0.75rem; }
 
+/* Racha: días cerrados seguidos dentro del ±5 % */
+.streak { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0.6rem 0.9rem; margin: 1rem 0; }
+.streak-flame { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; color: var(--color-mute); background: var(--color-panel-2); }
+.streak-flame svg.icon { width: 24px; height: 24px; }
+.streak.lit .streak-flame { color: #fff; background: linear-gradient(160deg, #f59e0b, #ea580c); }
+.streak-text strong { display: block; font-size: 18px; letter-spacing: -0.01em; }
+.streak-week { grid-column: 1 / -1; list-style: none; margin: 0.25rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(7, 1fr); }
+.streak-week li { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; font-size: 12px; color: var(--color-mute); }
+.streak-week i { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; border: 1.5px solid var(--color-line); }
+.streak-week svg.icon { width: 15px; height: 15px; stroke-width: 3; }
+.streak-week .ok i { background: var(--color-ok); border-color: var(--color-ok); color: #07130e; }
+.streak-week .off i { border-color: var(--color-bad); color: var(--color-bad); }
+.streak-week .today { color: var(--color-ink); font-weight: 700; }
+.streak-week .today.open i { border: 2px dashed var(--color-mute); }
+.streak-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.25rem; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (min-width: 760px) {
+  .streak { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .streak-week { grid-column: auto; grid-template-columns: repeat(7, 38px); margin: 0; }
+}
+
 .actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.6rem; margin: 0 0 1.5rem; }
 .action {
   display: flex; flex-direction: column; align-items: center; gap: 0.35rem; padding: 0.8rem 0.25rem;

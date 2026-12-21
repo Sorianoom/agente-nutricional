@@ -8,6 +8,7 @@ are generic (no brands) with typical macros per 100 g and made-up prices. Nothin
 It refuses to run against a database that is not on localhost, and it empties the tables first.
 """
 
+import json
 import os
 import random
 import sys
@@ -252,6 +253,23 @@ def insert_diets(cur: psycopg.Cursor, today: date, foods: dict[str, int], rng: r
         elif rng.random() < 0.12:
             meals.append(("extra", [rng.choice(OFF_PLAN)]))
         insert_version(cur, "generado", day, day, {"dia": meals}, foods)
+        if back > 0:
+            close_demo_day(cur, day, meals, on_target=len(meals) == len(MEALS))
+
+
+def close_demo_day(cur: psycopg.Cursor, day: date, meals: list, on_target: bool) -> None:
+    """Mark the day as closed: ordinary days hit their (made-up) target, the ones with an extra miss it."""
+    per_100 = {name: macros for name, _, *macros in FOODS}
+    keys = ("kcal", "protein_g", "carbs_g", "fat_g")
+    totals = {
+        key: sum(per_100[food][n] * grams / 100 for _, items in meals for food, grams in items)
+        for n, key in enumerate(keys)
+    }
+    target = {key: value / (1.02 if on_target else 1.25) for key, value in totals.items()}
+    cur.execute(
+        "INSERT INTO closed_days (day, totals, target, within) VALUES (%s, %s, %s, %s)",
+        (day, json.dumps(totals), json.dumps(target), on_target),
+    )
 
 
 def insert_profile(cur: psycopg.Cursor) -> None:

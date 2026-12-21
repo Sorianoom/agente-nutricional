@@ -49,6 +49,7 @@ The plan becomes a shopping list with exact supermarket products: how many packa
 - **Macro targets:** a deterministic TDEE from real weight changes and intake, plus an optional recommendation from Claude with a short explanation.
 - **Diet generator:** a full day (4 meals) or a single meal, each one a dish of 2-6 catalogue ingredients with a quick and a full recipe. It is only accepted when every macro is within ±5 % of the target, with up to 5 attempts. Recipes are saved, including those of the nutritionist's plans.
 - **Multi-day compensation:** closing a day above or below the target spreads the difference over the next 3 days.
+- **Streak:** days in a row closed within ±5 % of that day's target, with the last 7 days at a glance. A day you forgot can still be closed the next day.
 - **Cravings and corrections:** fits a craving into a dish with its exact grams and rebalances the rest of the day (an impossible one is rejected without calling Claude) and lets you fix the last closed day.
 - **Food preferences:** dislikes, allergies and favourites. What you exclude is checked in code after Claude answers, and a dish that breaks a rule is sent back.
 - **Live progress:** generating a day shows each step as it happens (dishes chosen, products matched, grams adjusted, retries and why).
@@ -132,7 +133,7 @@ uv run ruff check . && uv run ruff format --check .
 
 ## Project status
 
-The core app, the chat, dishes with recipes, food preferences and the shopping list are done. Recipes in the chat and photo-to-macros work and are being tested with real meals. Next: a streak counter and a weekly summary. The plan with every milestone and its acceptance test is in [`PLAN.md`](PLAN.md).
+The core app, the chat, dishes with recipes, food preferences and the shopping list are done. Recipes in the chat and photo-to-macros work and are being tested with real meals. Next: a weekly summary. The plan with every milestone and its acceptance test is in [`PLAN.md`](PLAN.md).
 
 ## License
 

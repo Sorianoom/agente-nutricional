@@ -2,7 +2,7 @@ import html
 import json
 import os
 from contextlib import asynccontextmanager
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import anyio
 from fastapi import FastAPI, Form, HTTPException, Request
@@ -10,14 +10,9 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from app import assets, jobs, preferences, recipes, shopping
+from app import assets, closures, jobs, preferences, recipes, shopping
 from app.agent_macros import compute_agent_macro_target
-from app.compensation import (
-    apply_pending_compensation,
-    close_day_and_check_compensation,
-    get_active_compensation,
-    replace_or_clear_after_correction,
-)
+from app.compensation import apply_pending_compensation, get_active_compensation
 from app.db import get_connection
 from app.diet_generator import (
     MEAL_NAMES,
@@ -684,8 +679,11 @@ async def generar_dieta_guardar(request: Request):
         raise HTTPException(status_code=400, detail="El día está fuera de margen, no se puede guardar")
 
     save_generated_day(meals)
-    close_day_and_check_compensation(totals, target)
-    return HTMLResponse('<div class="card"><p><span class="badge good">Guardado como comido</span></p></div>')
+    return HTMLResponse(
+        '<div class="card"><p><span class="badge good">Guardado como comido</span></p>'
+        '<p class="muted small">Cuando acabes el día, ciérralo en <a href="/">Hoy</a> '
+        "para que cuente en tu racha.</p></div>"
+    )
 
 
 def get_or_create_today_diet_version() -> int:
@@ -722,29 +720,7 @@ def add_ad_hoc_meal(food_item: str, quantity_grams: float, meal_name: str = "ext
 
 
 def get_today_totals() -> dict:
-    today = date.today().isoformat()
-    with get_connection() as conn, conn.cursor() as cur:
-        cur.execute(
-            """
-                SELECT
-                    COALESCE(SUM(dm.quantity_grams / 100.0 * f.kcal_100g), 0),
-                    COALESCE(SUM(dm.quantity_grams / 100.0 * f.protein_100g), 0),
-                    COALESCE(SUM(dm.quantity_grams / 100.0 * f.carbs_100g), 0),
-                    COALESCE(SUM(dm.quantity_grams / 100.0 * f.fat_100g), 0)
-                FROM diet_versions dv
-                LEFT JOIN diet_meals dm ON dm.diet_version_id = dv.id
-                LEFT JOIN foods f ON f.id = dm.matched_food_id
-                WHERE dv.valid_from = %s AND dv.valid_to = %s
-                """,
-            (today, today),
-        )
-        row = cur.fetchone()  # one row summing every version of today (generated day + ad hoc meals)
-    return {
-        "kcal": float(row[0]),
-        "protein_g": float(row[1]),
-        "carbs_g": float(row[2]),
-        "fat_g": float(row[3]),
-    }
+    return closures.day_totals(date.today())
 
 
 @app.get("/registrar-comida")
@@ -766,8 +742,7 @@ def registrar_comida_save(
     )
 
 
-@app.post("/cerrar-dia")
-def cerrar_dia(request: Request):
+def _close_day(day: date) -> dict:
     profile = get_user_profile()
     if profile is None:
         raise HTTPException(status_code=400, detail="Falta completar el perfil")
@@ -775,9 +750,35 @@ def cerrar_dia(request: Request):
         target = compute_formula_macro_target(profile)
     except ValueError as error:
         raise HTTPException(status_code=400, detail="Falta registrar alguna medida corporal") from error
-    real_totals = get_today_totals()
-    close_day_and_check_compensation(real_totals, target)
-    return HTMLResponse('<div class="card"><p><span class="badge good">Día cerrado</span></p></div>')
+    if not closures.has_meals(day):
+        raise HTTPException(status_code=400, detail="Ese día no tiene ninguna comida apuntada")
+    return closures.close_day(day, target)
+
+
+@app.post("/cerrar-dia")
+def cerrar_dia(request: Request):
+    closure = _close_day(date.today())
+    if closure["within"]:
+        text = '<span class="badge good">Día cerrado dentro del ±5 %</span>'
+    else:
+        off = ", ".join(closures.off_macros(closure))
+        text = f'<span class="badge bad">Día cerrado fuera del ±5 %</span> {off}. Lo compensas desde mañana.'
+    return HTMLResponse(f'<div class="card"><p>{text}</p></div>')
+
+
+@app.post("/hoy/cerrar")
+def hoy_cerrar(request: Request, day: str = Form("hoy")):
+    """Close today, or yesterday when it was forgotten (only while today is still open)."""
+    today = date.today()
+    if day == "ayer":
+        if closures.get(today):
+            raise HTTPException(status_code=400, detail="Ya has cerrado hoy: ayer no se puede cerrar")
+        _close_day(today - timedelta(days=1))
+    else:
+        _close_day(today)
+    return HTMLResponse(
+        templates.get_template("_hoy_body.html").render({"request": request, **get_today_view()})
+    )
 
 
 def _compra_render(template: str, **context) -> str:
@@ -1042,30 +1043,6 @@ def get_most_recent_diet_version_meals() -> list[dict] | None:
     return [{"id": r[0], "meal_name": r[1], "food_item": r[2], "quantity_grams": float(r[3])} for r in rows]
 
 
-def get_diet_version_totals(diet_version_id: int) -> dict:
-    with get_connection() as conn, conn.cursor() as cur:
-        cur.execute(
-            """
-                SELECT
-                    COALESCE(SUM(dm.quantity_grams / 100.0 * f.kcal_100g), 0),
-                    COALESCE(SUM(dm.quantity_grams / 100.0 * f.protein_100g), 0),
-                    COALESCE(SUM(dm.quantity_grams / 100.0 * f.carbs_100g), 0),
-                    COALESCE(SUM(dm.quantity_grams / 100.0 * f.fat_100g), 0)
-                FROM diet_meals dm
-                LEFT JOIN foods f ON f.id = dm.matched_food_id
-                WHERE dm.diet_version_id = %s
-                """,
-            (diet_version_id,),
-        )
-        row = cur.fetchone()
-    return {
-        "kcal": float(row[0]),
-        "protein_g": float(row[1]),
-        "carbs_g": float(row[2]),
-        "fat_g": float(row[3]),
-    }
-
-
 @app.get("/corregir")
 def corregir_form(request: Request):
     template = templates.get_template("corregir.html")
@@ -1084,16 +1061,15 @@ def corregir_meal(
     with get_connection() as conn, conn.cursor() as cur:
         cur.execute(
             "UPDATE diet_meals SET food_item = %s, quantity_grams = %s, matched_food_id = %s "
-            "WHERE id = %s RETURNING diet_version_id",
+            "WHERE id = %s RETURNING (SELECT valid_from FROM diet_versions WHERE id = diet_version_id)",
             (food_item, quantity_grams, matched_food_id, meal_id),
         )
-        diet_version_id = cur.fetchone()[0]
+        day = cur.fetchone()[0]
 
-    profile = get_user_profile()
-    target = _current_macro_target("formula", profile) if profile is not None else None
-    if target is not None:
-        real_totals = get_diet_version_totals(diet_version_id)
-        replace_or_clear_after_correction(real_totals, target[0])
+    # A closed day is closed again with its own target; an open one is checked when it is closed.
+    closure = closures.get(day)
+    if closure:
+        closures.close_day(day, closure["target"])
 
     template = templates.get_template("corregir.html")
     return HTMLResponse(template.render({"request": request, "meals": get_most_recent_diet_version_meals()}))
@@ -1195,6 +1171,7 @@ def get_today_view(today: date | None = None) -> dict:
         "logged": bool(eaten["items"]),
         "unmatched": [i["food"] for i in eaten["items"] if i.get("unmatched")],
         "compensation": get_active_compensation(),
+        "closing": closures.get_view(today),
         "plan": get_plan_day(today),
         "meal_names": HOY_MEALS,
         "recipes_today": get_recipes_for_day(today),
