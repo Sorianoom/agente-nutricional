@@ -1,27 +1,57 @@
-{# Lista de la compra: secciones con productos sumados y los días de los que sale. #}
-<div id="compra" data-version="{{ days | map(attribute='id') | join('-') }}">
-  {% if sections %}
-  {% for s in sections %}
-  <section class="card shop-section">
+{# Lista de la compra: productos de Mercadona elegidos, paquetes, precio y tachado. #}
+<div id="compra">
+  <section class="card shop-summary">
+    <div>
+      <p class="shop-total">{{ "%.2f" | format(shop.total) | replace(".", ",") }} €</p>
+      <p class="muted small">{{ shop.count }} productos{% if shop.checked %} · {{ shop.checked }} en el carro{% endif %} · precios de la web de Mercadona</p>
+    </div>
+  </section>
+
+  <section class="card shop-search">
+    <label class="muted small" for="shop-q">Añadir otro producto de Mercadona</label>
+    <input id="shop-q" type="search" name="q" placeholder="ej. yogur griego, café, tomate frito" autocomplete="off"
+           hx-get="/compra/buscar" hx-trigger="input changed delay:350ms, search" hx-target="#shop-results">
+    <div id="shop-results"></div>
+  </section>
+
+  {% for s in shop.sections %}
+  <section class="card shop-section{% if s.section == 'Ya lo tengo' %} have{% endif %}">
     <h2>{{ s.section }}</h2>
     <ul class="shop-list">
-      {% for it in s["items"] %}
-      <li>
-        <label>
-          <input type="checkbox" data-item="{{ it.food_id or it.name }}">
-          <span class="shop-name">{{ it.product or it.name }}{% if it.product and it.product | lower != it.name | lower %}<small class="muted"> · para {{ it.name | lower }}</small>{% endif %}</span>
-        </label>
-        <span class="shop-qty">{% if it.grams >= 1000 %}{{ "%.2f" | format(it.grams / 1000) | replace(".", ",") }} kg{% else %}{{ it.grams }} g{% endif %}
-          {% if it.units %}<small class="muted">≈ {{ (it.units | int) if it.units == (it.units | int) else (it.units | string | replace(".5", "½") | replace("0½", "½")) }} {{ it.unit.unit_name if it.units <= 1 else it.unit.unit_plural }}</small>{% endif %}
-        </span>
+      {% for li in s.lines %}
+      {% set p = li.product %}
+      <li class="shop-line{% if li.checked %} checked{% endif %}">
+        <button type="button" class="tick" aria-pressed="{{ 'true' if li.checked else 'false' }}" aria-label="{{ 'Quitar del carro' if li.checked else 'Lo tengo en el carro' }}"
+                hx-post="/compra/tachar" hx-vals='{"key": {{ li.key | tojson }}}' hx-target="#compra" hx-swap="outerHTML">{% if li.checked %}✓{% endif %}</button>
+        {% if p and p.thumbnail %}<img class="thumb" src="{{ p.thumbnail }}" alt="" loading="lazy" width="48" height="48">{% else %}<span class="thumb noimg"></span>{% endif %}
+        <div class="shop-main">
+          <p class="shop-name">{{ p.name if p else li.need.name }}</p>
+          <p class="muted small">
+            {% if p %}{{ size_text(p) }}{% if p.price %} · {{ "%.2f" | format(p.price) | replace(".", ",") }} €{% endif %}{% if not p.available %} · <span class="bad">ya no está en Mercadona</span>{% endif %}{% else %}<span class="warn">Sin producto: elige uno</span>{% endif %}
+          </p>
+          {% if li.need %}<p class="muted small">Para «{{ li.need.name | lower }}»: {{ li.need.grams }} g{% if li.remembered %} · tu producto de siempre{% endif %}{% if li.replaced and li.replaced != p.name %} · en lugar de «{{ li.replaced }}», que {{ li.replaced_why }}{% endif %}</p>{% else %}<p class="muted small">Añadido a mano</p>{% endif %}
+          {% if li.need %}
+          <details class="shop-change" hx-get="/compra/opciones?key={{ li.key | urlencode }}&name={{ li.need.name | urlencode }}{% if p %}&current={{ p.id }}{% endif %}" hx-trigger="toggle once" hx-target="find .opts">
+            <summary>Cambiar producto</summary>
+            <div class="opts"><p class="muted small"><span class="spin"></span> Buscando en Mercadona…</p></div>
+          </details>
+          {% endif %}
+        </div>
+        <div class="shop-qty">
+          <div class="stepper">
+            <button type="button" aria-label="Uno menos" hx-post="/compra/cantidad" hx-vals='{"key": {{ li.key | tojson }}, "packages": {{ li.packages - 1 }}}' hx-target="#compra" hx-swap="outerHTML">−</button>
+            <span>{{ li.packages }}</span>
+            <button type="button" aria-label="Uno más" hx-post="/compra/cantidad" hx-vals='{"key": {{ li.key | tojson }}, "packages": {{ li.packages + 1 }}}' hx-target="#compra" hx-swap="outerHTML">+</button>
+          </div>
+          {% if li.cost and li.packages %}<p class="small">{{ "%.2f" | format(li.cost) | replace(".", ",") }} €</p>{% endif %}
+        </div>
       </li>
       {% endfor %}
     </ul>
   </section>
-  {% endfor %}
   {% else %}
-  <div class="card"><p>La lista está vacía.</p></div>
-  {% endif %}
+  <div class="card"><p>La lista está vacía. Añade la semana del plan, un día de Generar dieta o busca productos arriba.</p></div>
+  {% endfor %}
 
   <section class="card">
     <h2>Días en la lista ({{ days | length }})</h2>
@@ -35,23 +65,7 @@
     {% endif %}
     <div class="shop-actions">
       <button type="button" class="secondary" hx-post="/compra/plan" hx-target="#compra" hx-swap="outerHTML">Añadir la semana del plan de la nutricionista</button>
-      {% if days %}<button type="button" class="secondary" hx-post="/compra/vaciar" hx-target="#compra" hx-swap="outerHTML" hx-confirm="¿Vaciar la lista de la compra?">Vaciar la lista</button>{% endif %}
+      {% if days or shop.count %}<button type="button" class="secondary" hx-post="/compra/vaciar" hx-target="#compra" hx-swap="outerHTML" hx-confirm="¿Vaciar la lista de la compra? Tus productos elegidos se recuerdan.">Vaciar la lista</button>{% endif %}
     </div>
   </section>
 </div>
-<script>
-// Las casillas se guardan en el móvil; si cambian los días de la lista, se empieza de cero.
-(() => {
-  const box = document.getElementById("compra");
-  const key = "nutri-compra-" + box.dataset.version;
-  let done = {};
-  try { done = JSON.parse(localStorage.getItem(key) || "{}"); } catch {}
-  box.querySelectorAll("input[data-item]").forEach((c) => {
-    c.checked = !!done[c.dataset.item];
-    c.addEventListener("change", () => {
-      done[c.dataset.item] = c.checked;
-      try { localStorage.setItem(key, JSON.stringify(done)); } catch {}
-    });
-  });
-})();
-</script>

@@ -385,13 +385,49 @@ button.htmx-request { pointer-events: none; opacity: 0.85; }
 .dish-extras { margin: 0.1rem 0 0.35rem; }
 
 /* ---------- Lista de la compra ---------- */
+.shop-summary { display: flex; align-items: center; justify-content: space-between; }
+.shop-total { margin: 0; font-size: 30px; font-weight: 700; color: var(--color-ink); font-variant-numeric: tabular-nums; }
+.shop-search input { width: 100%; margin-top: 0.35rem; }
+#shop-results:not(:empty) { margin-top: 0.75rem; }
 .shop-list, .shop-days { list-style: none; margin: 0; padding: 0; }
-.shop-list li { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.45rem 0; border-bottom: 1px solid var(--color-line); }
-.shop-list li:last-child { border-bottom: 0; }
-.shop-list label { display: flex; align-items: center; gap: 0.6rem; cursor: pointer; flex-direction: row; }
-.shop-list input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--color-brand); flex: none; }
-.shop-list input:checked + .shop-name { text-decoration: line-through; color: var(--color-mute); }
-.shop-qty { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.shop-qty small { display: block; }
+.shop-line { display: grid; grid-template-columns: 32px 48px minmax(0, 1fr) auto; gap: 0.65rem; align-items: start; padding: 0.7rem 0; border-bottom: 1px solid var(--color-line); }
+.shop-line:last-child { border-bottom: 0; }
+.shop-line p { margin: 0 0 0.1rem; }
+.shop-name { font-weight: 600; color: var(--color-ink); line-height: 1.3; }
+.shop-line.checked .shop-name { text-decoration: line-through; color: var(--color-mute); }
+.shop-line.checked .thumb { opacity: 0.45; }
+.thumb { width: 48px; height: 48px; border-radius: 10px; object-fit: cover; background: #fff; }
+.noimg { display: block; background: var(--color-panel-2); border-radius: 10px; }
+.thumb.noimg { width: 48px; height: 48px; }
+.tick {
+  all: unset; cursor: pointer; width: 28px; height: 28px; margin-top: 10px; border-radius: 8px; display: grid; place-items: center;
+  border: 2px solid var(--color-line); color: #fff; font-weight: 700;
+}
+.tick[aria-pressed="true"] { background: var(--color-ok); border-color: var(--color-ok); }
+.shop-qty { text-align: right; white-space: nowrap; }
+.shop-qty p { margin: 0.3rem 0 0; font-variant-numeric: tabular-nums; }
+.stepper { display: inline-flex; align-items: center; border: 1px solid var(--color-line); border-radius: 999px; overflow: hidden; }
+.stepper button { all: unset; cursor: pointer; width: 32px; height: 32px; display: grid; place-items: center; font-size: 18px; color: var(--color-ink); }
+.stepper button:hover { background: var(--color-panel-2); }
+.stepper span { min-width: 1.6rem; text-align: center; font-variant-numeric: tabular-nums; }
+.shop-change summary { cursor: pointer; color: var(--color-brand); font-size: 13.5px; font-weight: 600; margin-top: 0.2rem; }
+.shop-change[open] summary { margin-bottom: 0.5rem; }
+.shop-options { display: grid; gap: 0.5rem; }
+.product { display: grid; grid-template-columns: 64px 1fr auto; gap: 0.65rem; align-items: center; padding: 0.5rem; border-radius: 14px; background: var(--color-panel-2); border: 1px solid var(--color-line); }
+.product.current { border-color: var(--color-ok); }
+.product img, .product .noimg { width: 64px; height: 64px; border-radius: 10px; object-fit: cover; background: #fff; }
+.product p { margin: 0; }
+.product strong { white-space: nowrap; }
+.product-name { font-weight: 600; font-size: 14.5px; line-height: 1.3; }
+.shop-section.have { opacity: 0.7; }
 .shop-days li { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; font-size: 14px; padding: 0.2rem 0; }
 .shop-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
+@media (max-width: 420px) {
+  .shop-line { grid-template-columns: 28px 40px minmax(0, 1fr); }
+  .shop-change .shop-options { margin-left: calc(-68px - 1.3rem); }
+  .shop-options .product { grid-template-columns: 52px minmax(0, 1fr) auto; }
+  .shop-options .product img, .shop-options .product .noimg { width: 52px; height: 52px; }
+  .thumb, .thumb.noimg { width: 40px; height: 40px; }
+  .shop-qty { grid-column: 3; text-align: left; display: flex; align-items: center; gap: 0.75rem; }
+  .shop-qty p { margin: 0; }
+}

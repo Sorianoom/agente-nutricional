@@ -51,6 +51,7 @@ def upsert_foods(products: list[dict]) -> int:
         info = product.get("nutritional_information")
         if not info:
             continue
+        images = product.get("images") or []
         rows.append(
             (
                 product["id"],
@@ -61,6 +62,12 @@ def upsert_foods(products: list[dict]) -> int:
                 info["total_carbohydrate"],
                 info["total_fat"],
                 info["dietary_fiber"],
+                product.get("price"),
+                product.get("unit_size"),
+                product.get("packaging"),
+                product.get("unit_name"),
+                product.get("is_variable_weight"),
+                images[0].get("thumbnail_url") if images else None,
             )
         )
 
@@ -69,9 +76,10 @@ def upsert_foods(products: list[dict]) -> int:
             """
                 INSERT INTO foods (
                     mercadona_product_id, name, category,
-                    kcal_100g, protein_100g, carbs_100g, fat_100g, fiber_100g
+                    kcal_100g, protein_100g, carbs_100g, fat_100g, fiber_100g,
+                    price, package_size, packaging, unit_name, is_variable_weight, thumbnail
                 )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 ON CONFLICT (mercadona_product_id) DO UPDATE SET
                     name = EXCLUDED.name,
                     category = EXCLUDED.category,
@@ -80,6 +88,12 @@ def upsert_foods(products: list[dict]) -> int:
                     carbs_100g = EXCLUDED.carbs_100g,
                     fat_100g = EXCLUDED.fat_100g,
                     fiber_100g = EXCLUDED.fiber_100g,
+                    price = EXCLUDED.price,
+                    package_size = EXCLUDED.package_size,
+                    packaging = EXCLUDED.packaging,
+                    unit_name = EXCLUDED.unit_name,
+                    is_variable_weight = EXCLUDED.is_variable_weight,
+                    thumbnail = EXCLUDED.thumbnail,
                     synced_at = now()
                 """,
             rows,

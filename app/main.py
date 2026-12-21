@@ -782,7 +782,7 @@ def cerrar_dia(request: Request):
 
 def _compra_body() -> str:
     return templates.get_template("_compra_body.html").render(
-        {"days": shopping.days(), "sections": shopping.build_list()}
+        {"days": shopping.days(), "shop": shopping.build_list(), "size_text": shopping.size_text}
     )
 
 
@@ -811,9 +811,10 @@ async def compra_add_day(request: Request):
 
 @app.post("/compra/plan")
 def compra_add_plan():
-    week = shopping.plan_week()
-    for day in week:
-        shopping.add_day(day["label"], day["meals"])
+    already = {d["label"] for d in shopping.days()}  # pressing it twice must not double the list
+    for day in shopping.plan_week():
+        if day["label"] not in already:
+            shopping.add_day(day["label"], day["meals"])
     return HTMLResponse(_compra_body())
 
 
@@ -826,6 +827,63 @@ def compra_remove_day(day_id: int):
 @app.post("/compra/vaciar")
 def compra_clear():
     shopping.clear()
+    return HTMLResponse(_compra_body())
+
+
+@app.get("/compra/opciones")
+def compra_options(key: str, name: str, current: int | None = None):
+    """Mercadona products to pick for one ingredient."""
+    found = shopping.options(name, current)
+    return HTMLResponse(
+        templates.get_template("_compra_options.html").render(
+            {
+                "key": key,
+                "items": found,
+                "current": current,
+                "size_text": shopping.size_text,
+                "mode": "choose",
+            }
+        )
+    )
+
+
+@app.post("/compra/elegir")
+def compra_choose(key: str = Form(...), food_id: int = Form(...)):
+    shopping.choose(key, food_id)
+    return HTMLResponse(_compra_body())
+
+
+@app.post("/compra/cantidad")
+def compra_packages(key: str = Form(...), packages: int = Form(...)):
+    shopping.set_packages(key, packages)
+    return HTMLResponse(_compra_body())
+
+
+@app.post("/compra/tachar")
+def compra_toggle(key: str = Form(...)):
+    shopping.toggle(key)
+    return HTMLResponse(_compra_body())
+
+
+@app.get("/compra/buscar")
+def compra_search(q: str = ""):
+    return HTMLResponse(
+        templates.get_template("_compra_options.html").render(
+            {
+                "key": None,
+                "items": shopping.search(q),
+                "current": None,
+                "size_text": shopping.size_text,
+                "mode": "add",
+                "query": q,
+            }
+        )
+    )
+
+
+@app.post("/compra/anadir")
+def compra_add_product(food_id: int = Form(...)):
+    shopping.add_manual(food_id)
     return HTMLResponse(_compra_body())
 
 
