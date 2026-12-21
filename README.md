@@ -116,6 +116,10 @@ uv run ruff check . && uv run ruff format --check .
 
 The core app, the chat, the redesign and dishes with recipes are done. Next: recipes in the chat, photo-to-macros, a weekly shopping list, a weekly summary and a streak counter. The plan with every milestone and its acceptance test is in [`PLAN.md`](PLAN.md).
 
+## License
+
+[MIT](LICENSE).
+
 ---
 
 Built by [Mario Soriano](https://github.com/Sorianoom). Nutri gives guidance based on your data; it does not replace a health professional.
