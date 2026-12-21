@@ -97,6 +97,9 @@
   });
   window.addEventListener("pageshow", () => document.querySelectorAll('button[aria-busy="true"]').forEach((b) => { b.disabled = false; b.removeAttribute("aria-busy"); }));
   document.addEventListener("click", (e) => {
+    // «Cambiar este plato» tras marcar un ingrediente como no me gusta: lanza el cambio de esa comida.
+    const change = e.target.closest("[data-change-meal]");
+    if (change) { change.closest(".card")?.querySelector("button[data-job]")?.click(); return; }
     const btn = e.target.closest("button[data-job]");
     if (!btn || btn.disabled) return;
     const body = new FormData();

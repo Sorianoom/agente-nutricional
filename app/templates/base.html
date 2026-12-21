@@ -14,14 +14,14 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Nutri">
   <title>{% block title %}Nutri{% endblock %}</title>
-  <script src="/static/vb-themes.js"></script>
-  <script src="/static/app.js"></script>
-  <script src="/static/jobs.js" defer></script>
+  <script src="/static/vb-themes.js?v={{ asset_v() }}"></script>
+  <script src="/static/app.js?v={{ asset_v() }}"></script>
+  <script src="/static/jobs.js?v={{ asset_v() }}" defer></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/vb-theme.css">
-  <link rel="stylesheet" href="/static/app.css">
+  <link rel="stylesheet" href="/static/vb-theme.css?v={{ asset_v() }}">
+  <link rel="stylesheet" href="/static/app.css?v={{ asset_v() }}">
   <script src="https://unpkg.com/htmx.org@2.0.4"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4"></script>
   <script>

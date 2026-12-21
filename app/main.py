@@ -1,3 +1,4 @@
+import html
 import json
 import os
 from contextlib import asynccontextmanager
@@ -9,7 +10,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from app import jobs, recipes
+from app import assets, jobs, preferences, recipes
 from app.agent_macros import compute_agent_macro_target
 from app.compensation import (
     apply_pending_compensation,
@@ -56,6 +57,7 @@ def web_manifest():
 
 
 templates = Jinja2Templates(directory="app/templates")
+assets.install(templates)
 
 ACTIVITY_LEVELS = ["sedentario", "ligero", "moderado", "intenso"]
 GOALS = ["deficit", "maintenance", "surplus"]
@@ -776,6 +778,53 @@ def cerrar_dia(request: Request):
     real_totals = get_today_totals()
     close_day_and_check_compensation(real_totals, target)
     return HTMLResponse('<div class="card"><p><span class="badge good">Día cerrado</span></p></div>')
+
+
+@app.get("/gustos")
+def gustos_page(request: Request):
+    return HTMLResponse(
+        templates.get_template("gustos.html").render(
+            {"request": request, "prefs": preferences.all_prefs(), "kinds": preferences.KINDS}
+        )
+    )
+
+
+def _gustos_lists() -> HTMLResponse:
+    return HTMLResponse(
+        templates.get_template("_gustos_lists.html").render(
+            {"prefs": preferences.all_prefs(), "kinds": preferences.KINDS}
+        )
+    )
+
+
+@app.post("/gustos")
+def gustos_add(kind: str = Form(...), name: str = Form(...)):
+    preferences.add(kind, name)
+    return _gustos_lists()
+
+
+@app.post("/gustos/{pref_id}/quitar")
+def gustos_remove(pref_id: int):
+    preferences.remove(pref_id)
+    return _gustos_lists()
+
+
+@app.post("/gustos/no-me-gusta")
+def gustos_dislike(name: str = Form(...), changeable: str = Form("")):
+    """The ✕ next to an ingredient of a proposed dish: save it as disliked, offer to change the dish."""
+    added = preferences.add("dislike", name)
+    if added is None:
+        return HTMLResponse('<li class="disliked"><span class="muted small">No se pudo guardar.</span></li>')
+    change = (
+        ' · <button type="button" class="link" data-change-meal>Cambiar este plato</button>'
+        if changeable
+        else ""
+    )
+    return HTMLResponse(
+        f'<li class="disliked"><s class="muted">{html.escape(name)}</s>'
+        '<span class="taste-done small">Guardado en «No me gusta»: no te lo volverá a proponer'
+        f"{change}</span></li>"
+    )
 
 
 @app.get("/antojo")

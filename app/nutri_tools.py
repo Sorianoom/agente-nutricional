@@ -188,6 +188,25 @@ def propose_meal(session_id: int, meal: str, items: list[dict]) -> dict:
     return {"action_id": action_id, "pending_confirmation": True, **payload}
 
 
+def propose_taste(session_id: int, kind: str, name: str) -> dict:
+    """A pending 'save this taste' card; the user confirms it with a button."""
+    from app import preferences
+
+    if kind not in preferences.KINDS:
+        return {"error": f"Tipo desconocido: {kind}. Usa dislike, allergy o like."}
+    name = " ".join(str(name).split()).strip(" .,;").lower()
+    if not name:
+        return {"error": "Falta el alimento."}
+    payload = {"type": "taste", "taste_kind": kind, "name": name, "label": preferences.KINDS[kind]}
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO chat_actions (session_id, kind, payload) VALUES (%s, 'add_taste', %s) RETURNING id",
+            (session_id, json.dumps(payload, ensure_ascii=False)),
+        )
+        action_id = cur.fetchone()[0]
+    return {"action_id": action_id, "estado": "pendiente de que el usuario lo confirme", **payload}
+
+
 def confirm_action(action_id: int, grams: dict[int, float] | None = None) -> dict | None:
     """Run a pending action (the user pressed «Confirmar»). Returns it, or None if not pending.
 
@@ -205,6 +224,10 @@ def confirm_action(action_id: int, grams: dict[int, float] | None = None) -> dic
     if row is None:
         return None
     kind, payload = row
+    if kind == "add_taste":
+        from app import preferences
+
+        preferences.add(payload["taste_kind"], payload["name"])
     if kind == "log_meal":
         items = []
         for index, item in enumerate(payload["items"]):
@@ -242,6 +265,7 @@ TOOL_LABELS = {
     "buscar_alimentos": "Buscando en el catálogo",
     "proponer_comida": "Preparando el registro",
     "plan_de_hoy": "Mirando el plan de tu nutricionista",
+    "proponer_gusto": "Preparando tus gustos",
 }
 
 
@@ -320,6 +344,22 @@ def build_server(session_id: int) -> McpSdkServerConfig:
         ]
         return _text(propose_meal(session_id, str(args.get("comida", "")), items))
 
+    @tool(
+        "proponer_gusto",
+        "Propone guardar un gusto del usuario. NO guarda nada: lo confirma con un botón. "
+        "tipo: dislike (no le gusta), allergy (alergia o intolerancia) o like (le gusta).",
+        {
+            "type": "object",
+            "properties": {
+                "tipo": {"type": "string", "enum": ["dislike", "allergy", "like"]},
+                "alimento": {"type": "string"},
+            },
+            "required": ["tipo", "alimento"],
+        },
+    )
+    async def _taste(args: dict) -> dict:
+        return _text(propose_taste(session_id, str(args.get("tipo", "")), str(args.get("alimento", ""))))
+
     @tool("plan_de_hoy", "Plan de la nutricionista para hoy: alimentos y gramos de cada comida.", {})
     async def _plan(_: dict) -> dict:
         return _text(plan_today())
@@ -327,7 +367,7 @@ def build_server(session_id: int) -> McpSdkServerConfig:
     return create_sdk_mcp_server(
         name=SERVER,
         version="1.0.0",
-        tools=[_profile, _today, _history, _progress, _search, _propose, _plan],
+        tools=[_profile, _today, _history, _progress, _search, _propose, _plan, _taste],
     )
 
 

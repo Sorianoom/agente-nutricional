@@ -3,9 +3,20 @@
   <p class="dish-title"><strong>{{ meal.title or meal.food_item }}</strong>{% if meal.minutes %}<span class="muted"> · {{ meal.minutes }} min</span>{% endif %}</p>
   <ul class="dish-ings">
     {% for item in meal.ingredients or [meal] %}
-    <li><span{% if item.product %} title="{{ item.product }}"{% endif %}>{{ item.food_item }}{% if item.fixed %} <span class="badge good">antojo</span>{% endif %}</span><span class="muted">{{ item.quantity_grams | round | int }} g{% if not item.verified %} · <span class="warn" title="No está en el catálogo: no suma macros">sin datos</span>{% endif %}</span></li>
+    {% set g = item.quantity_grams | round | int %}
+    <li>
+      <span class="ing-name"{% if item.product %} title="{{ item.product }}"{% endif %}>{{ item.food_item }}{% if item.fixed %} <span class="badge good">antojo</span>{% endif %}
+        {% if item.unit_grams and item.unit_name %}{% set n = ((item.quantity_grams / item.unit_grams) * 2) | round / 2 %}{% if n >= 0.5 %}<span class="muted small ing-measure">≈ {{ (n | int) if n == (n | int) else ((n | int) ~ '½' if n >= 1 else '½') }} {{ item.unit_name if n <= 1 else item.unit_plural }}</span>{% endif %}{% endif %}
+      </span>
+      <span class="muted ing-grams">{{ g }} g{% if item.raw_weight %} <span class="small">en crudo</span>{% endif %}{% if not item.verified %} · <span class="warn" title="No está en el catálogo: no suma macros">sin datos</span>{% endif %}
+        {% if meal.ingredients and not item.fixed and dislike_buttons is not false %}<span class="taste-slot"><button type="button" class="dislike-btn" title="No me gusta" aria-label="No me gusta: {{ item.food_item }}"
+          hx-post="/gustos/no-me-gusta" hx-vals='{"name": {{ item.food_item | tojson }}, "changeable": "{{ '1' if changeable else '' }}"}'
+          hx-target="closest li" hx-swap="outerHTML">✕</button></span>{% endif %}
+      </span>
+    </li>
     {% endfor %}
   </ul>
+  {% if meal.extras %}<p class="muted small dish-extras">Además: {{ meal.extras | join(", ") }}</p>{% endif %}
   <p class="muted small">{{ "%.0f" | format(meal.kcal) }} kcal · P {{ "%.0f" | format(meal.protein_g) }} g · H {{ "%.0f" | format(meal.carbs_g) }} g · G {{ "%.0f" | format(meal.fat_g) }} g</p>
   {% if meal.steps %}
   <details class="recipe">

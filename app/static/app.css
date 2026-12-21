@@ -355,3 +355,31 @@ button.htmx-request { pointer-events: none; opacity: 0.85; }
   .spin, .htmx-indicator::before { animation-duration: 2.4s; }
   .job-steps li { animation: none; }
 }
+
+/* ---------- Gustos ---------- */
+.chips { list-style: none; padding: 0; margin: 0.5rem 0 0.75rem; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.chip-pref {
+  display: inline-flex; white-space: nowrap; align-items: center; gap: 0.15rem; padding: 0.25rem 0.25rem 0.25rem 0.75rem;
+  border-radius: 999px; font-size: 14px; background: var(--color-panel-2); border: 1px solid var(--color-line);
+}
+.chip-pref.kind-dislike { border-color: color-mix(in oklab, var(--color-warn) 40%, transparent); }
+.chip-pref.kind-allergy { border-color: color-mix(in oklab, var(--color-bad) 50%, transparent); }
+.chip-pref.kind-like { border-color: color-mix(in oklab, var(--color-ok) 45%, transparent); }
+.chip-x, .dislike-btn {
+  all: unset; cursor: pointer; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
+  color: var(--color-mute); font-size: 15px; line-height: 1;
+}
+.chip-x:hover, .dislike-btn:hover { color: var(--color-bad); background: color-mix(in oklab, var(--color-bad) 12%, transparent); }
+.chip-x:focus-visible, .dislike-btn:focus-visible { outline: 2px solid var(--color-brand); }
+.gustos-add { display: flex; flex-direction: row; align-items: center; gap: 0.5rem; max-width: none; }
+.gustos-add input[type="text"] { flex: 1; min-width: 0; }
+.dish-ings li { align-items: center; }
+.ing-measure { display: block; }
+.ing-grams { display: inline-flex; align-items: center; gap: 0.35rem; white-space: nowrap; }
+.taste-done { color: var(--color-ok); }
+.dish-ings li.disliked { display: block; }
+.dish-ings li.disliked .taste-done { display: block; margin-top: 0.15rem; }
+.taste-done .link, button.link {
+  all: unset; cursor: pointer; color: var(--color-brand); font-weight: 600; margin-left: 0.35rem; text-decoration: underline;
+}
+.dish-extras { margin: 0.1rem 0 0.35rem; }

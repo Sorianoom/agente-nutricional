@@ -27,11 +27,12 @@ from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 from fastapi.templating import Jinja2Templates
 from markdown_it import MarkdownIt
 
-from app import nutri_tools
+from app import assets, nutri_tools, preferences
 from app.db import get_connection
 
 router = APIRouter()
 templates = Jinja2Templates(directory="app/templates")
+assets.install(templates)
 markdown = MarkdownIt("commonmark", {"html": False, "breaks": True}).enable("table")
 
 AGENT_CWD = Path(tempfile.gettempdir()) / "agentenutricional_chat"
@@ -60,6 +61,8 @@ cómo guardarla (nevera, tupper, congelar). Si es una comida del plan de la nutr
 producto del catálogo en el estado en que está (cocido, crudo, frito…), calcula sus macros y usa \
 proponer_comida con la comida que toca por la hora si el usuario no la dice. El usuario puede \
 corregir los gramos en la tarjeta antes de confirmar; nada se apunta sin su confirmación.
+- Gustos: si el usuario dice que algo no le gusta, que le sienta mal o que le encanta, usa \
+proponer_gusto para guardarlo (lo confirma con un botón). Nunca propongas lo que no le gusta ni sus alergias.
 - No eres médico: ante síntomas, patologías, embarazo o medicación, recomienda consultar a un \
 profesional sanitario.
 - Hoy es {today}."""
@@ -197,6 +200,11 @@ def _with_image(prompt: str, image: tuple[bytes, str]) -> AsyncIterator[dict]:
     return _messages()
 
 
+def _tastes_for_prompt() -> str:
+    text = preferences.prompt_text()
+    return "\n\nGustos del usuario (respetalos en recetas y sugerencias):\n" + text if text else ""
+
+
 async def run_agent(
     session_id: int, prompt: str, image: tuple[bytes, str] | None = None
 ) -> AsyncIterator[dict]:
@@ -204,7 +212,7 @@ async def run_agent(
     {"type": "result", "text", "error"}. Tests replace this function."""
     AGENT_CWD.mkdir(parents=True, exist_ok=True)
     options = ClaudeAgentOptions(
-        system_prompt=SYSTEM_PROMPT.format(today=date.today().strftime("%A %d/%m/%Y")),
+        system_prompt=SYSTEM_PROMPT.format(today=date.today().strftime("%A %d/%m/%Y")) + _tastes_for_prompt(),
         mcp_servers={nutri_tools.SERVER: nutri_tools.build_server(session_id)},
         tools=[],
         allowed_tools=nutri_tools.tool_names(),
@@ -380,6 +388,9 @@ async def action_confirm(request: Request, action_id: int):
     done = nutri_tools.confirm_action(action_id, grams)
     if done is None:
         return HTMLResponse('<p class="action-status">Esta propuesta ya no está pendiente.</p>')
+    if done.get("type") == "taste":
+        label = preferences.KINDS[done["taste_kind"]]
+        return HTMLResponse(f'<p class="action-status good">Guardado en «{label}» ✓</p>')
     return HTMLResponse(f'<p class="action-status good">Apuntado en {done["meal"]} ✓</p>')
 
 

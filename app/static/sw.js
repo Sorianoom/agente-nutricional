@@ -1,6 +1,6 @@
 // Service worker mínimo: permite instalar la app y da una página sin conexión.
 // Los datos siempre vienen de la red (nada de cifras viejas en caché); solo /static se guarda.
-const VERSION = "nutri-v1";
+const VERSION = "nutri-v2";
 const OFFLINE = "/static/offline.html";
 const PRECACHE = [OFFLINE, "/static/app.css", "/static/vb-theme.css", "/static/app.js",
   "/static/vb-themes.js", "/static/icons/icon-192.png"];
@@ -30,6 +30,6 @@ self.addEventListener("fetch", (e) => {
       const copy = res.clone();
       caches.open(VERSION).then((c) => c.put(req, copy));
       return res;
-    }).catch(() => caches.match(req)));
+    }).catch(() => caches.match(req, { ignoreSearch: true })));
   }
 });

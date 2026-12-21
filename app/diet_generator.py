@@ -5,6 +5,7 @@ from pathlib import Path
 import anyio
 from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, query
 
+from app import preferences
 from app.db import get_connection
 from app.food_matching import alias_food_with_cursor, candidate_foods_with_cursor, find_matching_food
 
@@ -12,7 +13,6 @@ MACRO_KEYS = ("kcal", "protein_g", "carbs_g", "fat_g")
 MEAL_NAMES = ("desayuno", "comida", "merienda", "cena")
 
 # Misma lista que se excluyó a mano del histórico en el Subsistema 1.
-EXCLUDED_FOODS = ("brocoli", "vinagre", "col lombarda", "calabacin")
 
 MAX_ATTEMPTS = 5
 
@@ -25,8 +25,14 @@ INGREDIENT_SCHEMA = {
     "properties": {
         "food_item": {"type": "string"},
         "quantity_grams": {"type": "number"},
+        # Household measure for countable things (rebanada 30 g, huevo 60 g); "" and 0 if none.
+        "unit_name": {"type": "string"},
+        "unit_plural": {"type": "string"},
+        "unit_grams": {"type": "number"},
+        # True when the weight is raw and changes when cooked (arroz, pasta, legumbres, carne, pescado).
+        "raw_weight": {"type": "boolean"},
     },
-    "required": ["food_item", "quantity_grams"],
+    "required": ["food_item", "quantity_grams", "unit_name", "unit_plural", "unit_grams", "raw_weight"],
     "additionalProperties": False,
 }
 
@@ -38,17 +44,23 @@ MEAL_PROPOSAL_SCHEMA = {
         "minutes": {"type": "integer"},
         "ingredients": {"type": "array", "items": INGREDIENT_SCHEMA, "minItems": 1, "maxItems": 8},
         "steps": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 6},
+        "extras": {"type": "array", "items": {"type": "string"}, "maxItems": 8},
     },
-    "required": ["title", "minutes", "ingredients", "steps"],
+    "required": ["title", "minutes", "ingredients", "steps", "extras"],
     "additionalProperties": False,
 }
 
 DISH_RULES = (
     "Cada comida es un plato real y cocinable: titulo corto, minutos de preparacion, "
     "2-6 ingredientes (nombre de producto de supermercado espanol y gramos en crudo; "
-    "aceite y salsas con gramos si aportan calorias; sal, especias y hierbas no van en la "
-    "lista, solo en los pasos) y 3-5 pasos breves "
-    "en imperativo. Ajusta los gramos de los ingredientes para cuadrar los macros."
+    "aceite y salsas con gramos si aportan calorias; sal, ajo, especias y hierbas no van en la "
+    "lista: van en extras y en los pasos) y 3-5 pasos breves en imperativo, sin gramos en los pasos "
+    "(las cantidades se ajustan despues). Para cada ingrediente contable da su medida casera "
+    "(unit_name/unit_plural/unit_grams, p. ej. rebanada/rebanadas/30, huevo/huevos/60, "
+    "loncha/lonchas/15, cucharada/cucharadas/10 para el aceite; vacio y 0 si no aplica) y "
+    "raw_weight=true si el peso es en crudo y cambia al cocinar (arroz, pasta, legumbres, carne, "
+    "pescado, patata). Usa ingredientes que combinen y un plato que alguien cocinaria de verdad. "
+    "Ajusta los gramos de los ingredientes para cuadrar los macros."
 )
 
 
@@ -226,7 +238,11 @@ def _resolve_meal(meal_name: str, proposal: dict, foods: dict | None = None) -> 
         raw = [{"food_item": proposal["food_item"], "quantity_grams": proposal["quantity_grams"]}]
         title = proposal["food_item"]
     ingredients = [
-        {**_resolve_ingredient(i["food_item"], i["quantity_grams"], foods), "fixed": bool(i.get("fixed"))}
+        {
+            **_resolve_ingredient(i["food_item"], i["quantity_grams"], foods),
+            "fixed": bool(i.get("fixed")),
+            **{k: i[k] for k in ("unit_name", "unit_plural", "unit_grams", "raw_weight") if i.get(k)},
+        }
         for i in raw
     ]
     meal = {
@@ -234,6 +250,7 @@ def _resolve_meal(meal_name: str, proposal: dict, foods: dict | None = None) -> 
         "title": title,
         "minutes": proposal.get("minutes"),
         "steps": list(proposal.get("steps") or []),
+        "extras": list(proposal.get("extras") or []),
         "ingredients": ingredients,
         # Kept for single-food views and older callers.
         "food_item": title,
@@ -246,7 +263,8 @@ def _resolve_meal(meal_name: str, proposal: dict, foods: dict | None = None) -> 
 
 
 def _round_grams(grams: float) -> float:
-    return float(round(grams / 5) * 5) if grams >= 50 else float(round(grams))
+    # Round to 5 g from 20 g up (45 g, not 46 g); small amounts (oil, nuts) to the gram.
+    return float(round(grams / 5) * 5) if grams >= 20 else float(round(grams))
 
 
 def fine_tune(meals: list, target: dict, passes: int = 40) -> list:
@@ -370,7 +388,7 @@ def _call_agent_for_day(
     prompt = (
         f"Objetivo para estas comidas: {json.dumps(target, ensure_ascii=False)}\n"
         f"Objetivo del usuario: {goal}\n"
-        f"Alimentos a evitar: {', '.join(EXCLUDED_FOODS)}\n"
+        f"{preferences.prompt_text()}"
         f"{hints_text}"
         f"{_fixed_text(fixed)}"
         f"{previous_attempt_note}"
@@ -461,7 +479,10 @@ def generate_day(
         meals = fine_tune([_resolve_meal(name, proposal[name], foods) for name in meal_names], target)
         totals = _day_totals(meals)
         missing = _unmatched(meals)
+        bad = preferences.violations(meals)
         ok = within_tolerance(totals, target)
+        if bad:
+            _say(progress, "Descarto platos con algo que no te va", preferences.violation_text(bad), "warn")
         if ok:
             _say(progress, "Cuadra dentro del ±5 %", _kcal_line(totals, target), "ok")
         else:
@@ -474,9 +495,16 @@ def generate_day(
         if missing:
             _say(progress, "Ingredientes sin datos en el catálogo", ", ".join(missing), "warn")
         # One extra try to swap ingredients the catalogue lacks (they would add no macros).
-        if ok and (not missing or substitution_asked or attempt == MAX_ATTEMPTS):
+        if ok and ((not bad and (not missing or substitution_asked)) or attempt == MAX_ATTEMPTS):
             return {"meals": meals, "totals": totals, "within_tolerance": True, "attempts": attempt}
         note, reasons = "", []
+        if bad:
+            note += (
+                "Has usado alimentos prohibidos por sus gustos o alergias: "
+                + "; ".join(f"{v['ingredient']} en {v['meal']}" for v in bad)
+                + ". Cambia esos platos por otros sin ellos.\n"
+            )
+            reasons.append("quitar " + ", ".join(dict.fromkeys(v["pref"] for v in bad)))
         if not ok:
             reasons.append("ajustar cantidades para cuadrar los macros")
             note += (
@@ -513,7 +541,7 @@ def _call_agent_for_meal(
         f"Comida a proponer: {meal_name}\n"
         f"Presupuesto de macros para esta comida: {json.dumps(budget, ensure_ascii=False)}\n"
         f"Objetivo del usuario: {goal}\n"
-        f"Alimentos a evitar: {', '.join(EXCLUDED_FOODS)}\n"
+        + preferences.prompt_text()
         + (f"Directriz (orientacion suave, no exacta): {hint}\n" if hint else "")
         + previous_attempt_note
         + "Devuelve el plato."
@@ -557,6 +585,20 @@ def generate_single_meal(meal_name: str, budget: dict, goal: str, hint: str, pro
         _say(progress, "Ajustando los gramos")
         meal = fine_tune([_resolve_meal(meal_name, proposal, foods)], budget)[0]
         got = {key: meal[key] for key in MACRO_KEYS}
+        bad = preferences.violations([meal])
+        if bad:
+            _say(
+                progress,
+                "Descarto el plato: lleva algo que no te va",
+                preferences.violation_text(bad),
+                "warn",
+            )
+            note = (
+                "Has usado alimentos prohibidos por sus gustos o alergias: "
+                + ", ".join(v["ingredient"] for v in bad)
+                + ". Propon otro plato sin ellos.\n"
+            )
+            continue
         if within_tolerance(got, budget):
             _say(progress, "Cuadra dentro del ±5 %", _kcal_line(got, budget), "ok")
             meal["within_tolerance"] = True

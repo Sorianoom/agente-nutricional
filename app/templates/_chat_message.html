@@ -8,6 +8,17 @@
     <div class="md">{{ m.html | safe }}</div>
     {% for a in m.actions %}
     <div class="action-card" id="action-{{ a.id }}">
+      {% if a.type == 'taste' %}
+      <p class="action-title">Guardar en <strong>{{ a.label }}</strong>: {{ a.name }}</p>
+      {% if a.status == 'pending' %}
+      <p class="action-hint">Lo tendrá en cuenta al proponerte platos, antojos y recetas.</p>
+      <form id="action-form-{{ a.id }}" class="action-buttons">
+        <button hx-post="/chat/acciones/{{ a.id }}/confirmar" hx-target="#action-{{ a.id }} .action-buttons" hx-swap="outerHTML">Guardar</button>
+        <button class="secondary" hx-post="/chat/acciones/{{ a.id }}/descartar" hx-target="#action-{{ a.id }} .action-buttons" hx-swap="outerHTML">Descartar</button>
+      </form>
+      {% elif a.status == 'done' %}<p class="action-status good">Guardado ✓</p>
+      {% else %}<p class="action-status">Descartado.</p>{% endif %}
+      {% else %}
       <p class="action-title">Apuntar en <strong>{{ a.meal }}</strong></p>
       <ul>
         {% for it in a["items"] %}
@@ -24,6 +35,7 @@
       </form>
       {% elif a.status == 'done' %}<p class="action-status good">Apuntado ✓</p>
       {% else %}<p class="action-status">Descartado.</p>{% endif %}
+      {% endif %}
     </div>
     {% endfor %}
   </div>
