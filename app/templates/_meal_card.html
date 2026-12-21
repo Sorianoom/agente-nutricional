@@ -7,13 +7,11 @@
   <label>Nueva directriz para {{ meal.meal_name }} (opcional)
     <input type="text" name="hint_{{ meal.meal_name }}_new" placeholder="ej. salmón">
   </label>
-  <button
-    class="secondary"
-    hx-post="/generar-dieta/comida"
-    hx-include="#day-state"
-    hx-vals='{"meal_name": "{{ meal.meal_name }}"}'
-    hx-target="#meal-{{ meal.meal_name }}"
-    hx-swap="outerHTML">
+  <button type="button" class="secondary"
+    data-job="/generar-dieta/comida/empezar" data-include="#day-state"
+    data-vals='{"meal_name": "{{ meal.meal_name }}"}'
+    data-target="#meal-{{ meal.meal_name }}" data-swap="outerHTML"
+    data-title="Cambiando {{ meal.meal_name }}" data-eta="Suele tardar unos 20-40 s">
     Cambiar esta comida
   </button>
 </div>

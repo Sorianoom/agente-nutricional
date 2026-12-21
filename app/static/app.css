@@ -300,3 +300,58 @@ html.embed .page { padding-left: 0.75rem; padding-right: 0.75rem; }
 .tips { margin: 0.4rem 0 0.75rem; padding-left: 1.1rem; display: grid; gap: 0.3rem; font-size: 14px; }
 .recipe-full h3 { margin: 0.9rem 0 0.2rem; font-size: 13px; color: var(--color-mute); text-transform: uppercase; letter-spacing: 0.06em; }
 .recipe-link { float: right; font-size: 12.5px; text-transform: none; letter-spacing: 0; font-weight: 600; color: var(--color-brand); text-decoration: none; }
+
+/* ---------- Tareas largas: progreso en directo (jobs.js) ---------- */
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes step-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.spin {
+  display: inline-block; width: 14px; height: 14px; border-radius: 50%;
+  border: 2px solid color-mix(in oklab, var(--color-brand) 25%, transparent); border-top-color: var(--color-brand);
+  animation: spin .8s linear infinite;
+}
+.spin.big { width: 26px; height: 26px; border-width: 3px; flex: none; }
+.job-head { display: flex; align-items: center; gap: 0.85rem; margin-bottom: 0.75rem; }
+.job { min-height: 60vh; scroll-margin-top: 1rem; }
+#resultado { scroll-margin-top: 1rem; }
+.job-title { margin: 0; font-size: 17px; font-weight: 650; color: var(--color-ink); }
+.job-log summary { cursor: pointer; color: var(--color-mute); font-size: 14px; }
+.job-log[open] summary { margin-bottom: 0.75rem; }
+.job-log li { animation: none; }
+.job-head p { margin: 0.1rem 0 0; }
+.job-clock { font-variant-numeric: tabular-nums; }
+.job-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.55rem; }
+.job-steps li { display: grid; grid-template-columns: 22px 1fr; gap: 0.6rem; align-items: start; animation: step-in .22s ease-out both; }
+.job-steps li b { font-weight: 600; font-size: 14.5px; }
+.job-steps li p { margin: 0.1rem 0 0; font-size: 13px; color: var(--color-mute); line-height: 1.45; }
+.job-steps .ico {
+  display: grid; place-items: center; width: 20px; height: 20px; margin-top: 1px; border-radius: 50%;
+  font-size: 12px; font-weight: 700;
+}
+.job-steps .done .ico { background: color-mix(in oklab, var(--color-mute) 18%, transparent); color: var(--color-mute); }
+.job-steps .done b { color: var(--color-mute); font-weight: 500; }
+.job-steps .ok .ico { background: color-mix(in oklab, var(--color-ok) 18%, transparent); color: var(--color-ok); }
+.job-steps .ok b { color: var(--color-ink); }
+.job-steps .warn .ico { background: color-mix(in oklab, var(--color-warn) 20%, transparent); color: var(--color-warn); }
+.job-steps .run b { color: var(--color-ink); }
+.is-working { position: relative; }
+.is-working > :not(.job) { opacity: 0.3; pointer-events: none; transition: opacity .2s; }
+.is-working > .job { margin-top: 0.75rem; min-height: 0; }
+.form-note { margin: 0.6rem 0 0; }
+button[aria-busy="true"] { cursor: progress; display: inline-flex; align-items: center; gap: 0.5rem; }
+button[aria-busy="true"]::after {
+  content: ""; width: 13px; height: 13px; border-radius: 50%; border: 2px solid currentColor; border-top-color: transparent;
+  animation: spin .8s linear infinite;
+}
+
+/* Botones htmx (receta completa, apuntar…): ruedita mientras esperan. */
+.htmx-request.htmx-indicator, .htmx-request .htmx-indicator { display: inline-flex; align-items: center; gap: 0.35rem; }
+.htmx-indicator::before {
+  content: ""; width: 11px; height: 11px; border-radius: 50%; border: 2px solid currentColor; border-top-color: transparent;
+  animation: spin .8s linear infinite;
+}
+button.htmx-request { pointer-events: none; opacity: 0.85; }
+
+@media (prefers-reduced-motion: reduce) {
+  .spin, .htmx-indicator::before { animation-duration: 2.4s; }
+  .job-steps li { animation: none; }
+}

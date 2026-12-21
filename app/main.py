@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from app import recipes
+from app import jobs, recipes
 from app.agent_macros import compute_agent_macro_target
 from app.compensation import (
     apply_pending_compensation,
@@ -490,6 +490,35 @@ def generar_dieta_form(request: Request):
     )
 
 
+def _generar_context(method: str, hints: dict, progress=None) -> dict:
+    """Everything the Generar dieta result needs. progress: steps for the live panel."""
+    profile = get_user_profile()
+    context = {"profile": profile, "meal_names": MEAL_NAMES, "day": None, "method": method, "hints": hints}
+    if profile is None:
+        return context
+    target = _current_macro_target(method, profile)
+    if target is None:
+        return context | {"no_target_available": True}
+    macro_target, goal = target
+    if progress:
+        progress("Objetivo de hoy calculado", _target_text(macro_target), "ok")
+        day = generate_day(macro_target, goal, hints, progress=progress)
+    else:
+        day = generate_day(macro_target, goal, hints)
+    return context | {"day": day, "target": macro_target, "goal": goal}
+
+
+def _target_text(target: dict) -> str:
+    return (
+        f"{target['kcal']:.0f} kcal · {target['protein_g']:.0f} g proteína · "
+        f"{target['carbs_g']:.0f} g hidratos · {target['fat_g']:.0f} g grasa (con la compensación de hoy)"
+    )
+
+
+def _hints_from(form) -> dict:
+    return {name: form.get(f"hint_{name}", "") or "" for name in ("desayuno", "comida", "merienda", "cena")}
+
+
 @app.post("/generar-dieta")
 def generar_dieta_generate(
     request: Request,
@@ -499,51 +528,23 @@ def generar_dieta_generate(
     hint_merienda: str = Form(""),
     hint_cena: str = Form(""),
 ):
-    profile = get_user_profile()
+    hints = {"desayuno": hint_desayuno, "comida": hint_comida, "merienda": hint_merienda, "cena": hint_cena}
+    context = _generar_context(method, hints)
     template = templates.get_template("generar_dieta.html")
-    if profile is None:
-        return HTMLResponse(
-            template.render({"request": request, "profile": None, "meal_names": MEAL_NAMES, "day": None})
-        )
+    return HTMLResponse(template.render({"request": request} | context))
 
-    target = _current_macro_target(method, profile)
-    if target is None:
-        return HTMLResponse(
-            template.render(
-                {
-                    "request": request,
-                    "profile": profile,
-                    "meal_names": MEAL_NAMES,
-                    "day": None,
-                    "no_target_available": True,
-                    "method": method,
-                }
-            )
-        )
 
-    macro_target, goal = target
-    hints = {
-        "desayuno": hint_desayuno,
-        "comida": hint_comida,
-        "merienda": hint_merienda,
-        "cena": hint_cena,
-    }
-    day = generate_day(macro_target, goal, hints)
+@app.post("/generar-dieta/empezar")
+async def generar_dieta_empezar(request: Request):
+    """Same as POST /generar-dieta, but in the background with live steps (see app/jobs.py)."""
+    form = await request.form()
+    method, hints = form.get("method", "formula"), _hints_from(form)
 
-    return HTMLResponse(
-        template.render(
-            {
-                "request": request,
-                "profile": profile,
-                "meal_names": MEAL_NAMES,
-                "day": day,
-                "target": macro_target,
-                "goal": goal,
-                "method": method,
-                "hints": hints,
-            }
-        )
-    )
+    def work(job: jobs.Job) -> str:
+        context = _generar_context(method, hints, job.step)
+        return templates.get_template("_generar_result.html").render(context)
+
+    return {"job": jobs.start(work).id}
 
 
 def _meal_from_form_fields(form: dict, meal_name: str) -> dict:
@@ -595,6 +596,27 @@ async def generar_dieta_comida(request: Request):
     # Confirmado reproduciendo el fallo real contra el servidor en marcha
     # (ver task-5-report.md) antes de aplicar este fix.
     new_meal = await anyio.to_thread.run_sync(generate_single_meal, meal_name, budget, goal, hint)
+    return HTMLResponse(_changed_meal_html(new_meal, other_meals, target))
+
+
+@app.post("/generar-dieta/comida/empezar")
+async def generar_dieta_comida_empezar(request: Request):
+    """Change one meal in the background with live steps."""
+    form = dict((await request.form()).items())
+    meal_name = form["meal_name"]
+    target = {key: float(form[f"target_{key}"]) for key in ("kcal", "protein_g", "carbs_g", "fat_g")}
+    other_meals = [_meal_from_form_fields(form, name) for name in MEAL_NAMES if name != meal_name]
+    budget = remaining_budget(target, other_meals)
+    hint = form.get(f"hint_{meal_name}_new", "")
+
+    def work(job: jobs.Job) -> str:
+        new_meal = generate_single_meal(meal_name, budget, form["goal"], hint, progress=job.step)
+        return _changed_meal_html(new_meal, other_meals, target)
+
+    return {"job": jobs.start(work).id}
+
+
+def _changed_meal_html(new_meal: dict, other_meals: list, target: dict) -> str:
     all_meals = other_meals + [new_meal]
     day = {
         "meals": sorted(all_meals, key=lambda m: MEAL_NAMES.index(m["meal_name"])),
@@ -605,7 +627,7 @@ async def generar_dieta_comida(request: Request):
 
     meal_card = templates.get_template("_meal_card.html").render({"meal": new_meal})
     guardar_section = templates.get_template("_guardar_section.html").render({"day": day})
-    return HTMLResponse(meal_card + f'<div id="guardar-section" hx-swap-oob="true">{guardar_section}</div>')
+    return meal_card + f'<div id="guardar-section" hx-swap-oob="true">{guardar_section}</div>'
 
 
 def save_generated_day(meals: list) -> int:
@@ -765,6 +787,44 @@ def antojo_form(request: Request):
     )
 
 
+def _antojo_context(method: str, meal_name: str, food: str, grams: float, progress=None) -> dict:
+    profile = get_user_profile()
+    context = {"profile": profile, "meal_names": MEAL_NAMES, "result": None}
+    if profile is None:
+        return context
+    target = _current_macro_target(method, profile)
+    if target is None:
+        return context | {"no_target_available": True}
+    macro_target, goal = target
+    if progress:
+        progress("Objetivo de hoy calculado", _target_text(macro_target), "ok")
+        progress("Mirando cuánto ocupa el antojo", f"{grams:.0f} g de {food} en {meal_name}")
+    craving_meal = _resolve_meal(meal_name, {"food_item": food, "quantity_grams": grams})
+    budget = remaining_budget(macro_target, [craving_meal])
+    if budget["kcal"] <= 0:
+        return context | {"craving_exceeds_target": True}
+    if progress:
+        progress(
+            "El antojo cabe",
+            f"{craving_meal['kcal']:.0f} kcal; quedan {budget['kcal']:.0f} kcal para el resto del día. "
+            f"Lo meto en un plato de {meal_name} con sus gramos exactos.",
+            "ok",
+        )
+    # The craving goes inside a dish of its meal; the whole day is rebuilt around it.
+    craving = {"food_item": food, "quantity_grams": grams}
+    if progress:
+        day = generate_day(macro_target, goal, {}, fixed={meal_name: craving}, progress=progress)
+    else:
+        day = generate_day(macro_target, goal, {}, fixed={meal_name: craving})
+    totals = _day_totals(day["meals"])
+    result = {
+        "meals": day["meals"],
+        "totals": totals,
+        "within_tolerance": within_tolerance(totals, macro_target),
+    }
+    return context | {"result": result, "target": macro_target}
+
+
 @app.post("/antojo")
 def antojo_fit(
     request: Request,
@@ -773,68 +833,24 @@ def antojo_fit(
     craving_food_item: str = Form(...),
     craving_quantity_grams: float = Form(...),
 ):
-    profile = get_user_profile()
-    template = templates.get_template("antojo.html")
-    if profile is None:
-        return HTMLResponse(
-            template.render({"request": request, "profile": None, "meal_names": MEAL_NAMES, "result": None})
-        )
+    context = _antojo_context(method, craving_meal_name, craving_food_item, craving_quantity_grams)
+    return HTMLResponse(templates.get_template("antojo.html").render({"request": request} | context))
 
-    target = _current_macro_target(method, profile)
-    if target is None:
-        return HTMLResponse(
-            template.render(
-                {
-                    "request": request,
-                    "profile": profile,
-                    "meal_names": MEAL_NAMES,
-                    "result": None,
-                    "no_target_available": True,
-                }
-            )
-        )
-    macro_target, goal = target
 
-    craving_meal = _resolve_meal(
-        craving_meal_name, {"food_item": craving_food_item, "quantity_grams": craving_quantity_grams}
+@app.post("/antojo/empezar")
+async def antojo_empezar(request: Request):
+    form = await request.form()
+    args = (
+        form["method"],
+        form["craving_meal_name"],
+        form["craving_food_item"],
+        float(form["craving_quantity_grams"]),
     )
-    budget = remaining_budget(macro_target, [craving_meal])
 
-    if budget["kcal"] <= 0:
-        return HTMLResponse(
-            template.render(
-                {
-                    "request": request,
-                    "profile": profile,
-                    "meal_names": MEAL_NAMES,
-                    "result": None,
-                    "craving_exceeds_target": True,
-                }
-            )
-        )
+    def work(job: jobs.Job) -> str:
+        return templates.get_template("_antojo_result.html").render(_antojo_context(*args, job.step))
 
-    # The craving goes inside a dish of its meal; the whole day is rebuilt around it.
-    craving = {"food_item": craving_food_item, "quantity_grams": craving_quantity_grams}
-    day = generate_day(macro_target, goal, {}, fixed={craving_meal_name: craving})
-    all_meals = day["meals"]
-    totals = _day_totals(all_meals)
-    result = {
-        "meals": all_meals,
-        "totals": totals,
-        "within_tolerance": within_tolerance(totals, macro_target),
-    }
-
-    return HTMLResponse(
-        template.render(
-            {
-                "request": request,
-                "profile": profile,
-                "meal_names": MEAL_NAMES,
-                "result": result,
-                "target": macro_target,
-            }
-        )
-    )
+    return {"job": jobs.start(work).id}
 
 
 def get_most_recent_diet_version_meals() -> list[dict] | None:
@@ -1163,3 +1179,4 @@ async def receta_completa(request: Request):
 from app.chat import router as chat_router  # noqa: E402
 
 app.include_router(chat_router)
+app.include_router(jobs.router)

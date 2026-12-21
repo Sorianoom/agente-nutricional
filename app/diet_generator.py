@@ -143,7 +143,7 @@ def _call_agent_for_picks(candidates: dict[str, list[dict]]) -> dict:
 _PICKED: dict[str, dict | None] = {}
 
 
-def resolve_names(names: list[str]) -> dict[str, dict | None]:
+def resolve_names(names: list[str], progress=None) -> dict[str, dict | None]:
     """Catalogue product for each ingredient name.
 
     Reviewed aliases win. Otherwise Claude picks among the closest products (similarity alone
@@ -167,6 +167,13 @@ def resolve_names(names: list[str]) -> dict[str, dict | None]:
             else:
                 result[name] = None
     if pending:
+        if progress:
+            known = len(result)
+            progress(
+                "Eligiendo productos del supermercado",
+                f"{known} ingredientes ya conocidos; Claude elige el producto exacto (crudo, cocido…) "
+                f"de {len(pending)}: {', '.join(list(pending)[:6])}{'…' if len(pending) > 6 else ''}",
+            )
         picks = {p["ingredient"]: p["product_id"] for p in _call_agent_for_picks(pending)["picks"]}
         for name, candidates in pending.items():
             by_id = {f["id"]: f for f in candidates}
@@ -399,29 +406,79 @@ def _call_agent_for_day(
     return anyio.run(_run)
 
 
+def _kcal_line(totals: dict, target: dict) -> str:
+    def pct(key: str) -> str:
+        if not target[key]:
+            return "—"
+        value = round((totals[key] - target[key]) / target[key] * 100)
+        return f"{value:+d} %" if value else "0 %"
+
+    return (
+        f"{totals['kcal']:.0f} de {target['kcal']:.0f} kcal ({pct('kcal')}) · P {pct('protein_g')} · "
+        f"H {pct('carbs_g')} · G {pct('fat_g')}"
+    )
+
+
+def _say(progress, text: str, detail: str = "", level: str = "info") -> None:
+    if progress:
+        progress(text, detail, level)
+
+
 def generate_day(
-    target: dict, goal: str, hints: dict, meal_names: tuple = MEAL_NAMES, fixed: dict | None = None
+    target: dict,
+    goal: str,
+    hints: dict,
+    meal_names: tuple = MEAL_NAMES,
+    fixed: dict | None = None,
+    progress=None,
 ) -> dict:
     """A day of dishes. fixed = {meal: {food_item, quantity_grams}} goes inside that meal's dish as is."""
     fixed = fixed or {}
-    note = ""
+    note = why = ""
     substitution_asked = False
     meals: list = []
     totals: dict = {}
     for attempt in range(1, MAX_ATTEMPTS + 1):
+        _say(
+            progress,
+            "Claude está pensando los platos" + (f" (intento {attempt})" if attempt > 1 else ""),
+            f"{len(meal_names)} comidas para {target['kcal']:.0f} kcal, "
+            f"{target['protein_g']:.0f} g de proteína, "
+            f"{target['carbs_g']:.0f} g de hidratos y {target['fat_g']:.0f} g de grasa"
+            + (f". Le pido que corrija: {why}" if why else ""),
+        )
         proposal = _call_agent_for_day(target, goal, hints, note, meal_names, fixed)
         for meal_name, item in fixed.items():
             proposal[meal_name] = _enforce_fixed(proposal[meal_name], item)
-        foods = resolve_names(_ingredient_names([proposal[name] for name in meal_names]))
+        titles = ", ".join(
+            proposal[name].get("title", proposal[name].get("food_item", "")) for name in meal_names
+        )
+        _say(progress, "Platos elegidos", titles, "ok")
+        _say(progress, "Buscando los ingredientes en el catálogo")
+        names = _ingredient_names([proposal[name] for name in meal_names])
+        foods = resolve_names(names, progress) if progress else resolve_names(names)
+        _say(progress, "Ajustando los gramos para cuadrar los macros")
         meals = fine_tune([_resolve_meal(name, proposal[name], foods) for name in meal_names], target)
         totals = _day_totals(meals)
         missing = _unmatched(meals)
         ok = within_tolerance(totals, target)
+        if ok:
+            _say(progress, "Cuadra dentro del ±5 %", _kcal_line(totals, target), "ok")
+        else:
+            _say(
+                progress,
+                "Todavía no cuadra",
+                _kcal_line(totals, target) + ". Se lo pido otra vez a Claude.",
+                "warn",
+            )
+        if missing:
+            _say(progress, "Ingredientes sin datos en el catálogo", ", ".join(missing), "warn")
         # One extra try to swap ingredients the catalogue lacks (they would add no macros).
         if ok and (not missing or substitution_asked or attempt == MAX_ATTEMPTS):
             return {"meals": meals, "totals": totals, "within_tolerance": True, "attempts": attempt}
-        note = ""
+        note, reasons = "", []
         if not ok:
+            reasons.append("ajustar cantidades para cuadrar los macros")
             note += (
                 f"Tu propuesta anterior dio como resultado real {json.dumps(totals, ensure_ascii=False)}, "
                 f"que no cuadra con el objetivo dentro de un 5%. Ajusta los gramos de los ingredientes "
@@ -430,6 +487,8 @@ def generate_day(
         if missing:
             substitution_asked = True
             note += f"No estan en el catalogo del supermercado: {', '.join(missing)}. Cambialos por otros.\n"
+            reasons.append(f"cambiar {', '.join(missing)} (no están en el catálogo)")
+        why = " y ".join(reasons)
     return {"meals": meals, "totals": totals, "within_tolerance": False, "attempts": MAX_ATTEMPTS}
 
 
@@ -480,22 +539,48 @@ def _call_agent_for_meal(
     return anyio.run(_run)
 
 
-def generate_single_meal(meal_name: str, budget: dict, goal: str, hint: str) -> dict:
+def generate_single_meal(meal_name: str, budget: dict, goal: str, hint: str, progress=None) -> dict:
     note = ""
     meal: dict = {}
     for attempt in range(1, MAX_ATTEMPTS + 1):
+        _say(
+            progress,
+            f"Claude está pensando otro plato de {meal_name}"
+            + (f" (intento {attempt})" if attempt > 1 else ""),
+            f"Le quedan {budget['kcal']:.0f} kcal para esta comida" + (f"; pediste: {hint}" if hint else ""),
+        )
         proposal = _call_agent_for_meal(meal_name, budget, goal, hint, note)
-        foods = resolve_names(_ingredient_names([proposal]))
+        _say(progress, "Plato elegido", proposal.get("title", proposal.get("food_item", "")), "ok")
+        _say(progress, "Buscando los ingredientes en el catálogo")
+        names = _ingredient_names([proposal])
+        foods = resolve_names(names, progress) if progress else resolve_names(names)
+        _say(progress, "Ajustando los gramos")
         meal = fine_tune([_resolve_meal(meal_name, proposal, foods)], budget)[0]
-        if within_tolerance({key: meal[key] for key in MACRO_KEYS}, budget):
+        got = {key: meal[key] for key in MACRO_KEYS}
+        if within_tolerance(got, budget):
+            _say(progress, "Cuadra dentro del ±5 %", _kcal_line(got, budget), "ok")
             meal["within_tolerance"] = True
             meal["attempts"] = attempt
             return meal
+        missing = _unmatched([meal])
+        _say(
+            progress,
+            "Todavía no cuadra",
+            _kcal_line(got, budget)
+            + (
+                f". Sin datos en el catálogo: {', '.join(missing)}; le pido que los cambie."
+                if missing
+                else ""
+            ),
+            "warn",
+        )
         note = (
             f"Tu propuesta anterior dio como resultado real "
             f"{json.dumps({key: meal[key] for key in MACRO_KEYS}, ensure_ascii=False)}, "
             f"que no cuadra con el presupuesto dentro de un 5%. Ajusta los gramos.\n"
         )
+        if missing:
+            note += f"No estan en el catalogo del supermercado: {', '.join(missing)}. Cambialos por otros.\n"
     meal["within_tolerance"] = False
     meal["attempts"] = MAX_ATTEMPTS
     return meal

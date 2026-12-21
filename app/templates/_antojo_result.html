@@ -1,0 +1,26 @@
+{% if no_target_available %}
+<div class="card"><p>No hay ningún objetivo de macros disponible. Ve a <a href="/macros">Macros</a>.</p></div>
+{% endif %}
+
+{% if craving_exceeds_target %}
+<div class="card"><p><span class="badge bad">No cabe</span> el antojo por sí solo ya iguala o supera el objetivo de kcal del día. Reduce la cantidad o elige un objetivo distinto.</p></div>
+{% endif %}
+
+{% if result %}
+<div class="card-grid">
+  {% for meal in result.meals %}
+  <div class="card">
+    <h3>{{ meal.meal_name | capitalize }}</h3>
+    <hr class="hr-thin">
+    {% include "_dish.html" %}
+  </div>
+  {% endfor %}
+</div>
+<div class="card">
+  {% if result.within_tolerance %}
+  <p><span class="badge good">Dentro de margen (±5%)</span></p>
+  {% else %}
+  <p><span class="badge bad">Fuera de margen</span></p>
+  {% endif %}
+</div>
+{% endif %}
