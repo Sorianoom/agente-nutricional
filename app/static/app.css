@@ -41,6 +41,11 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 button, .btn, .icon-btn, .nav a, summary { transition: transform .1s ease-out, opacity .1s ease-out; -webkit-user-select: none; user-select: none; }
 :is(button, .btn, .icon-btn, .nav a):active { transform: scale(.97); opacity: .75; }
 button:disabled { opacity: .35; cursor: default; }
+/* Mientras espera respuesta (una receta tarda unos segundos): ruedita y sin segundo toque. */
+button.htmx-request, form.htmx-request button { pointer-events: none; }
+:is(.btn, .link).htmx-request::after, form.htmx-request :is(.btn, .link)::after { content: ""; display: inline-block; flex: none; width: 1em; height: 1em; margin-left: .5em; vertical-align: -.15em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; opacity: 0; animation: wait-in .2s .3s forwards, wait-turn .8s linear infinite; }
+@keyframes wait-in { to { opacity: 1; } }
+@keyframes wait-turn { to { rotate: 1turn; } }
 :focus-visible { outline: 3px solid #6f8fb8; outline-offset: 2px; }
 input, select, textarea { font: 400 17px var(--font); color: inherit; }
 ::placeholder { color: var(--mute); opacity: 1; }

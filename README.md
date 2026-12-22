@@ -55,7 +55,7 @@ The plan becomes a shopping list with exact supermarket products: how many packa
 - **Live progress:** proposing dishes shows each step as it happens (dishes chosen, products matched, grams adjusted, retries and why).
 - **Shopping list:** adds up the ingredients of the proposals or the plan's week, picks a real Mercadona product for each one and remembers your choices. Prices and availability are checked at most once a day; products no longer sold are replaced and flagged.
 - **Nutri chat:** streamed answers, saved conversations and its own tools. You can send a photo of a meal: Nutri estimates foods and grams, and you correct them before saving. Write actions are only proposed; you confirm them with a button.
-- **Progress:** weight and body fat with a 3-point moving average, and average kcal per logged day each week against the target.
+- **Progress:** weight and body fat with a 3-point moving average, and average kcal per logged day each week against the target. The last 7 days show how close each macro was, how many days were on target and the weight change per week; Claude comments on them only if you ask.
 - **Data in:** the nutritionist's diet PDFs and body-composition PDFs, plus a food catalogue synced from a public Mercadona API with reviewed aliases.
 - **Installable PWA** with an offline page and light and dark modes. It can also run embedded in another app (`?embed=1`).
 
@@ -103,7 +103,7 @@ flowchart LR
 - **Custom tools with a human in the loop.** The chat only has read tools plus two that propose (a meal or a food preference). They do not save anything: they create a pending action that you confirm or dismiss in the UI.
 - **Cheap answers before the model.** Requests that can be settled by arithmetic (for example, a craving that cannot fit what is left today) never call Claude.
 - **Few screens.** Twelve pages became five plus settings: logging lives in the chat and in «Lo he comido», and cravings are part of proposing dishes.
-- **Tests never call Claude.** The Agent SDK is mocked in the 145 pytest tests, and CI (ruff, format check and pytest against a real Postgres) runs on every push.
+- **Tests never call Claude.** The Agent SDK is mocked in the 150 pytest tests, and CI (ruff, format check and pytest against a real Postgres) runs on every push.
 
 ## Run it locally
 
@@ -135,7 +135,7 @@ uv run ruff check . && uv run ruff format --check .
 
 ## Project status
 
-The core app, the chat, dishes with recipes, food preferences and the shopping list are done. Recipes in the chat and photo-to-macros work and are being tested with real meals. Next: a weekly summary. The plan with every milestone and its acceptance test is in [`PLAN.md`](PLAN.md).
+The core app, the chat, dishes with recipes, food preferences and the shopping list are done. Recipes in the chat and photo-to-macros work and are being tested with real meals. The plan with every milestone and its acceptance test is in [`PLAN.md`](PLAN.md).
 
 ## License
 

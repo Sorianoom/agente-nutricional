@@ -55,7 +55,7 @@ El plan se convierte en una lista con productos exactos del supermercado: cuánt
 - **Progreso en directo:** al proponer platos se ve cada paso (platos elegidos, productos emparejados, ajuste de gramos, reintentos y su motivo).
 - **Lista de la compra:** suma los ingredientes de las propuestas o de la semana del plan, elige un producto real de Mercadona para cada uno y recuerda los que cambias. Precio y disponibilidad se comprueban como mucho una vez al día; lo que ya no se vende se sustituye y se avisa.
 - **Chat con Nutri:** respuestas en streaming, conversaciones guardadas y herramientas propias. Puedes mandar la foto de un plato: Nutri estima alimentos y gramos, y tú los corriges antes de guardar. Las acciones que escriben solo se proponen; tú las confirmas con un botón.
-- **Progreso:** peso y grasa corporal con media móvil de 3 mediciones, y kcal medias por día registrado de cada semana frente al objetivo.
+- **Progreso:** peso y grasa corporal con media móvil de 3 mediciones, y kcal medias por día registrado de cada semana frente al objetivo. Los últimos 7 días dicen cuánto se acercó cada macro, cuántos días cuadraron y cuánto cambia el peso por semana; Claude solo los comenta si se lo pides.
 - **Datos de entrada:** los PDF de dietas de la nutricionista y los de composición corporal, y un catálogo de alimentos sincronizado desde una API pública de Mercadona, con alias revisados.
 - **PWA instalable** con página sin conexión y modos claro y oscuro. También puede ir integrada dentro de otra app (`?embed=1`).
 
@@ -103,7 +103,7 @@ flowchart LR
 - **Herramientas propias con una persona en el bucle.** El chat solo tiene herramientas de lectura y dos que proponen (una comida o un gusto). No guardan nada: crean una acción pendiente que confirmas o descartas en la interfaz.
 - **Lo que se resuelve con cuentas no llega al modelo.** Por ejemplo, un antojo que no cabe en lo que queda del día se rechaza sin llamar a Claude.
 - **Pocas pantallas.** De doce páginas a cinco más los ajustes: apuntar vive en el chat y en «Lo he comido», y los antojos forman parte de proponer platos.
-- **Los tests nunca llaman a Claude.** El Agent SDK está simulado en los 145 tests de pytest, y la CI (ruff, comprobación de formato y pytest contra un Postgres real) se ejecuta en cada push.
+- **Los tests nunca llaman a Claude.** El Agent SDK está simulado en los 150 tests de pytest, y la CI (ruff, comprobación de formato y pytest contra un Postgres real) se ejecuta en cada push.
 
 ## Cómo arrancarlo
 
@@ -135,7 +135,7 @@ uv run ruff check . && uv run ruff format --check .
 
 ## Estado
 
-La app base, el chat, los platos con receta, los gustos y la lista de la compra están terminados. Las recetas en el chat y los macros a partir de una foto funcionan y se están probando con comidas reales. Lo siguiente: resumen semanal. El plan con cada hito y su prueba de aceptación está en [`PLAN.md`](PLAN.md).
+La app base, el chat, los platos con receta, los gustos y la lista de la compra están terminados. Las recetas en el chat y los macros a partir de una foto funcionan y se están probando con comidas reales. El plan con cada hito y su prueba de aceptación está en [`PLAN.md`](PLAN.md).
 
 ## Licencia
 

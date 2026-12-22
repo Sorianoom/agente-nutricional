@@ -35,6 +35,21 @@
     </form>
   </details>
 </div>
+<div class="stack">
+{% if summary %}
+<section class="stack tight">
+  <div class="line"><h2>Últimos 7 días</h2><span class="mute">{{ summary.logged }} {{ "apuntado" if summary.logged == 1 else "apuntados" }}</span></div>
+  <div class="card rows">
+    <div><span>Días dentro del ±5 %</span><span class="mute">{{ summary.within }} de {{ summary.logged }}</span></div>
+    {% for m in summary.macros %}
+    <div><span>{{ m.label }}</span><span class="mute">{{ m.value | whole }} de {{ m.target | whole }} {{ m.unit }}{% if m.off %} · {{ "+" if m.off > 0 else "−" }}{{ m.off | abs }} %{% endif %}</span></div>
+    {% endfor %}
+    <div><span>Peso</span><span class="mute">{% if summary.weight_per_week is none %}Faltan medidas recientes{% else %}{{ "−" if summary.weight_per_week < 0 else "+" }}{{ summary.weight_per_week | abs | num(2) }} kg por semana{% endif %}</span></div>
+  </div>
+  <p class="mute">Media de cada día apuntado frente a su objetivo.</p>
+  <button type="button" class="btn soft" hx-post="/progreso/comentario" hx-swap="outerHTML">¿Cómo lo ves, Nutri?</button>
+</section>
+{% endif %}
 <section class="stack tight">
   <h2>Calorías por semana</h2>
   {% if any_week %}
@@ -50,5 +65,6 @@
   {% if target_kcal %}<p class="mute">La línea es tu objetivo: {{ target_kcal | whole }} kcal al día.</p>{% endif %}
   {% else %}<p class="mute">Cuando apuntes lo que comes, aquí verás la media de cada semana.</p>{% endif %}
 </section>
+</div>
 </div>
 {% endblock %}

@@ -1,14 +1,15 @@
-"""«Progreso»: weight and body fat over time, and what was eaten each week against the target."""
+"""«Progreso»: weight and body fat over time, the last seven days and the calories of each week."""
 
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Form, HTTPException, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 
+from app import weekly as week_summary
 from app.db import get_connection
 from app.diary import LOGGED_SOURCES
 from app.profile import base_target, get_body_metrics, get_user_profile, save_body_metric
-from app.web import number_es, page, short_date
+from app.web import number_es, page, render, short_date
 
 router = APIRouter()
 
@@ -127,6 +128,7 @@ def get_progress_view(today: date) -> dict:
         "target_kcal": target["kcal"] if target else None,
         "target_height": round(target["kcal"] / top * 100) if target else None,
         "today": today.isoformat(),
+        "summary": week_summary.get_summary(today),
     }
 
 
@@ -143,6 +145,15 @@ def _number(text: str, low: float, high: float) -> float:
     if not low <= value <= high:
         raise HTTPException(status_code=400, detail=f"Tiene que estar entre {low:.0f} y {high:.0f}")
     return value
+
+
+@router.post("/progreso/comentario")
+def week_comment():
+    """Nutri's comment on the last seven days: the only part of the page that calls Claude."""
+    summary = week_summary.get_summary(date.today())
+    if summary is None:
+        raise HTTPException(status_code=400, detail="Todavía no hay días apuntados esta semana")
+    return HTMLResponse(render("_comentario.html", text=week_summary.comment(summary)))
 
 
 @router.post("/progreso/medida")

@@ -48,10 +48,11 @@ def _ingredients_text(ingredients: list[dict]) -> str:
     return "\n".join(f"- {i['food_item']}: {round(float(i['quantity_grams']))} g" for i in ingredients)
 
 
-def _ask(prompt: str, schema: dict) -> dict:
+def ask_json(prompt: str, schema: dict, system_prompt: str = SYSTEM_PROMPT) -> dict:
+    """One question to Claude, without tools, answered with that JSON schema."""
     AGENT_CWD.mkdir(parents=True, exist_ok=True)
     options = ClaudeAgentOptions(
-        system_prompt=SYSTEM_PROMPT,
+        system_prompt=system_prompt,
         max_turns=3,
         cwd=str(AGENT_CWD),
         setting_sources=[],
@@ -66,7 +67,7 @@ def _ask(prompt: str, schema: dict) -> dict:
             async for message in messages:
                 if isinstance(message, ResultMessage):
                     if message.is_error or message.structured_output is None:
-                        raise RuntimeError(f"Receta fallida: {message.result}")
+                        raise RuntimeError(f"Respuesta fallida: {message.result}")
                     return message.structured_output
             raise RuntimeError("Sin respuesta del agente")
         finally:
@@ -81,7 +82,7 @@ def quick_recipe(meal_name: str, ingredients: list[dict]) -> dict:
         f"Comida: {meal_name}\nIngredientes (gramos en crudo):\n{_ingredients_text(ingredients)}\n"
         "Propon un plato con estos ingredientes: titulo corto, minutos y 3-5 pasos breves."
     )
-    return _ask(prompt, QUICK_RECIPE_SCHEMA)
+    return ask_json(prompt, QUICK_RECIPE_SCHEMA)
 
 
 def full_recipe(title: str, ingredients: list[dict], steps: list[str]) -> dict:
@@ -92,7 +93,7 @@ def full_recipe(title: str, ingredients: list[dict], steps: list[str]) -> dict:
         + "Escribe la receta completa: pasos detallados, 2-4 trucos y como guardarla "
         "(nevera, tupper, congelar y recalentar)."
     )
-    return _ask(prompt, FULL_RECIPE_SCHEMA)
+    return ask_json(prompt, FULL_RECIPE_SCHEMA)
 
 
 def save_recipe(title: str, minutes: int | None, steps: list[str]) -> int:
