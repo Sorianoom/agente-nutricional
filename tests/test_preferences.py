@@ -7,6 +7,7 @@ from app import diet_generator as dg
 from app.main import app
 
 client = TestClient(app)
+MACROS = {"matched_food_id": 1, "kcal": 150, "protein_g": 10, "carbs_g": 15, "fat_g": 4}
 
 
 def test_matching_handles_accents_plurals_and_extra_words():
@@ -51,7 +52,7 @@ def test_generate_day_sends_back_a_dish_with_something_disliked(monkeypatch):
 
     calls = []
 
-    def fake_agent(target, goal, hints, note, meal_names, fixed):
+    def fake_agent(target, goal, wish, note, meal_names, craving):
         calls.append(note)
         first = "Judías verdes" if len(calls) == 1 else "Patata"
         return {m: dish(first if m == "cena" else "Arroz") for m in meal_names}
@@ -60,24 +61,10 @@ def test_generate_day_sends_back_a_dish_with_something_disliked(monkeypatch):
     monkeypatch.setattr(dg, "resolve_names", lambda names, progress=None: {n: food for n in names})
     target = {"kcal": 2000, "protein_g": 200, "carbs_g": 200, "fat_g": 60}
     steps = []
-    day = dg.generate_day(target, "maintenance", {}, progress=lambda t, d="", lv="info": steps.append((t, d)))
+    day = dg.generate_day(target, "maintenance", progress=lambda t, d="", lv="info": steps.append((t, d)))
     assert len(calls) == 2 and "Judías verdes" in calls[1]
     assert all(i["food_item"] != "Judías verdes" for m in day["meals"] for i in m["ingredients"])
     assert any(t.startswith("Descarto") and "judías verdes" in d for t, d in steps)
-
-
-def test_gustos_page_adds_and_removes():
-    assert "Mis gustos" in client.get("/gustos").text
-    html = client.post("/gustos", data={"kind": "dislike", "name": "  Judías   verdes "}).text
-    assert 'chip-pref kind-dislike">judías verdes' in html
-    pref_id = preferences.all_prefs()["dislike"][-1]["id"]
-    assert 'chip-pref kind-dislike">judías verdes' not in client.post(f"/gustos/{pref_id}/quitar").text
-
-
-def test_dislike_button_next_to_an_ingredient():
-    html = client.post("/gustos/no-me-gusta", data={"name": "Judías verdes", "changeable": "1"}).text
-    assert "no te lo volverá a proponer" in html and "data-change-meal" in html
-    assert any(p["name"] == "judías verdes" for p in preferences.all_prefs()["dislike"])
 
 
 def test_nutri_proposes_a_taste_and_it_is_saved_only_on_confirm():
@@ -92,7 +79,8 @@ def test_nutri_proposes_a_taste_and_it_is_saved_only_on_confirm():
 
 
 def test_dish_shows_household_measure_raw_weight_and_extras():
-    from app.main import templates
+    from app.diary import dish_from_proposal
+    from app.web import render
 
     meal = {
         "meal_name": "merienda",
@@ -102,20 +90,21 @@ def test_dish_shows_household_measure_raw_weight_and_extras():
         "carbs_g": 30,
         "fat_g": 8,
         "extras": ["sal", "orégano"],
-        "steps": [],
+        "steps": ["Tuesta el pan."],
         "ingredients": [
             {
                 "food_item": "Pan integral",
                 "quantity_grams": 85,
+                **MACROS,
                 "verified": True,
                 "unit_name": "rebanada",
                 "unit_plural": "rebanadas",
                 "unit_grams": 30,
             },
-            {"food_item": "Arroz", "quantity_grams": 80, "verified": True, "raw_weight": True},
+            {"food_item": "Arroz", "quantity_grams": 80, "verified": True, "raw_weight": True, **MACROS},
         ],
     }
-    html = templates.get_template("_dish.html").render({"meal": meal})
+    html = render("_plato.html", dish=dish_from_proposal(meal), proposal=True)
     assert "≈ 3 rebanadas" in html and "en crudo" in html and "Además: sal, orégano" in html
     assert 'aria-label="No me gusta: Pan integral"' in html
 

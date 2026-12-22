@@ -8,19 +8,19 @@
 
 **English** · [Español](README.es.md)
 
-Nutri turns a nutritionist's PDF plans and your body measurements into a daily tool. It shows what you have eaten against your target, generates full days that match your macros within ±5 %, compensates over the next days when you go over, and lets you talk to **Nutri**, a chat agent that reads your real data through its own tools and asks before writing anything.
+Nutri turns a nutritionist's PDF plans and your body measurements into a daily tool. It shows what you have left to eat today and what comes next, proposes dishes that make the day add up within ±5 % of your macros, compensates over the next days when you go over, and lets you talk to **Nutri**, a chat agent that reads your real data through its own tools and asks before writing anything.
 
 It is a personal project I use every day. The interface is in Spanish; the code and docs are in English.
 
 <p align="center">
-  <img src="docs/img/desktop-hoy.png" alt="Today screen on desktop: calorie and macro rings, today's meals and quick logging" width="72%">
+  <img src="docs/img/desktop-hoy.png" alt="Today screen on desktop: what is left, the next meal with its recipe and the day as a timeline" width="72%">
   &nbsp;
   <img src="docs/img/mobile-hoy.png" alt="Today screen on mobile" width="21%">
 </p>
 <p align="center">
-  <img src="docs/img/desktop-evolucion.png" alt="Progress screen: weight with a moving average, body fat and weekly calories against the target" width="72%">
+  <img src="docs/img/desktop-progreso.png" alt="Progress screen: weight with its trend and weekly calories against the target" width="72%">
   &nbsp;
-  <img src="docs/img/mobile-evolucion.png" alt="Progress screen on mobile" width="21%">
+  <img src="docs/img/mobile-comer.png" alt="Eat screen on mobile: the week of the plan with its dishes" width="21%">
 </p>
 
 <sub>All screenshots use the fictional demo data (`scripts/demo_data.py`).</sub>
@@ -30,7 +30,7 @@ It is a personal project I use every day. The interface is in Spanish; the code 
 You say what you ate; Nutri searches the catalogue with its tools, proposes the meal with its macros and **does not save anything until you confirm it**.
 
 <p align="center">
-  <img src="docs/img/nutri-chat.gif" alt="Nutri chat: the user logs a breakfast, Nutri searches the catalogue, proposes the meal with its macros and the user confirms it" width="85%">
+  <img src="docs/img/nutri-chat.gif" alt="Nutri chat: the user logs a snack, Nutri searches the catalogue, proposes the meal with its macros and the user confirms it" width="38%">
 </p>
 
 ### The weekly shop, aisle by aisle
@@ -38,26 +38,26 @@ You say what you ate; Nutri searches the catalogue with its tools, proposes the 
 The plan becomes a shopping list with exact supermarket products: how many packages cover the grams, what they cost and what to swap them for. In the shop you tick them off one aisle at a time, and ticks survive losing coverage.
 
 <p align="center">
-  <img src="docs/img/desktop-compra.png" alt="Shopping list on desktop: aisles, product cards and a panel with alternatives" width="72%">
+  <img src="docs/img/desktop-compra.png" alt="Shopping list on desktop: one aisle with its product cards" width="72%">
   &nbsp;
-  <img src="docs/img/mobile-compra.png" alt="Shop mode on mobile: one aisle with ticked products" width="21%">
+  <img src="docs/img/mobile-compra.png" alt="Shopping list on mobile: one aisle with ticked products" width="21%">
 </p>
 
 ## Features
 
-- **Today:** calorie and macro rings (eaten vs. target, compensation included), today's meals and quick logging.
-- **Macro targets:** a deterministic TDEE from real weight changes and intake, plus an optional recommendation from Claude with a short explanation.
-- **Diet generator:** a full day (4 meals) or a single meal, each one a dish of 2-6 catalogue ingredients with a quick and a full recipe. It is only accepted when every macro is within ±5 % of the target, with up to 5 attempts. Recipes are saved, including those of the nutritionist's plans.
+- **Today:** one sentence says what is left and what comes next. «Lo he comido» logs the planned dish as it is, and the day's timeline lets you correct the grams of each meal.
+- **Macro targets:** a deterministic TDEE from real weight changes and intake (Mifflin-St Jeor until there is enough data).
+- **Dish proposals:** Claude completes what is left of today, or the whole of tomorrow. Each meal is a dish of 2-6 catalogue ingredients with a quick and a full recipe, and any dish can be swapped. If the day is not within ±5 % after 5 attempts, the app says which macros are off.
 - **Multi-day compensation:** closing a day above or below the target spreads the difference over the next 3 days.
 - **Streak:** days in a row closed within ±5 % of that day's target, with the last 7 days at a glance. A day you forgot can still be closed the next day.
-- **Cravings and corrections:** fits a craving into a dish with its exact grams and rebalances the rest of the day (an impossible one is rejected without calling Claude) and lets you fix the last closed day.
+- **Cravings:** type «30 g of dark chocolate» and it goes into a dish with its exact grams while the rest adapts. One that does not fit is refused without calling Claude.
 - **Food preferences:** dislikes, allergies and favourites. What you exclude is checked in code after Claude answers, and a dish that breaks a rule is sent back.
-- **Live progress:** generating a day shows each step as it happens (dishes chosen, products matched, grams adjusted, retries and why).
-- **Shopping list:** adds up the ingredients of generated days or the plan's week, picks a real Mercadona product for each one and remembers your choices. Prices and availability are checked at most once a day; products no longer sold are replaced and flagged.
+- **Live progress:** proposing dishes shows each step as it happens (dishes chosen, products matched, grams adjusted, retries and why).
+- **Shopping list:** adds up the ingredients of the proposals or the plan's week, picks a real Mercadona product for each one and remembers your choices. Prices and availability are checked at most once a day; products no longer sold are replaced and flagged.
 - **Nutri chat:** streamed answers, saved conversations and its own tools. You can send a photo of a meal: Nutri estimates foods and grams, and you correct them before saving. Write actions are only proposed; you confirm them with a button.
-- **Progress:** weight with a 3-point moving average, body fat, average kcal per logged day each week, and each nutritionist plan as its average day.
+- **Progress:** weight and body fat with a 3-point moving average, and average kcal per logged day each week against the target.
 - **Data in:** the nutritionist's diet PDFs and body-composition PDFs, plus a food catalogue synced from a public Mercadona API with reviewed aliases.
-- **Installable PWA** with an offline page, a desktop sidebar and a mobile tab bar. It can also run embedded in another app (`?embed=1`).
+- **Installable PWA** with an offline page and light and dark modes. It can also run embedded in another app (`?embed=1`).
 
 ## Architecture
 
@@ -67,7 +67,7 @@ flowchart LR
 
     subgraph app [Nutri app]
         api --> core[Deterministic core<br/>TDEE · tolerance · compensation]
-        api --> agents[Agent SDK calls<br/>macro advice · diet generator]
+        api --> agents[Agent SDK calls<br/>dish proposals · recipes]
         api --> chat[Nutri chat agent]
         chat --> tools[In-process MCP tools<br/>profile · today · history · plan<br/>progress · food search<br/>propose meal or preference]
     end
@@ -86,9 +86,10 @@ flowchart LR
 
 | Layer | What it does |
 |---|---|
-| `app/main.py` | Routes and server-rendered pages (Jinja2 + HTMX, Chart.js for the charts). |
+| `app/main.py`, `app/pages/` | The app and one module per screen: today, eat, shop, progress and settings (Jinja2 + HTMX, no JS framework). |
+| `app/diary.py`, `app/profile.py` | What is planned and what was eaten each day; the user's data and the target that comes out of it. |
 | `app/macros.py`, `app/compensation.py` | The deterministic core: real TDEE, ±5 % tolerance and multi-day compensation. No AI involved. |
-| `app/agent_macros.py`, `app/diet_generator.py` | One-shot Agent SDK calls with a JSON schema as output. |
+| `app/diet_generator.py`, `app/recipes.py` | One-shot Agent SDK calls with a JSON schema as output. |
 | `app/chat.py`, `app/nutri_tools.py` | The Nutri chat: streaming over SSE, conversations in Postgres and tools served as an in-process MCP server. |
 | `app/shopping.py`, `app/static/compra.js` | The shopping list: grams to packages, substitutes, aisles, and offline ticks on the phone. |
 | `app/preferences.py` | Dislikes, allergies and favourites, and the check on what Claude proposes. |
@@ -97,11 +98,12 @@ flowchart LR
 
 ## Design decisions
 
-- **Numbers come from code, not from the model.** Targets, totals, tolerance and compensation are computed deterministically. Claude proposes meals and explains, and the app checks the result: a generated day that misses the ±5 % tolerance is retried, never shown as valid.
+- **Numbers come from code, not from the model.** Targets, totals, tolerance and compensation are computed deterministically. Claude proposes meals and explains, and the app checks the result: a proposal that misses the ±5 % tolerance is retried, never shown as valid.
 - **Claude Agent SDK on a subscription, configured for low cost.** Each call loads no project settings (`setting_sources=[]`), gets no built-in tools, has a small `max_turns` and, where possible, a JSON schema as `output_format`, so it cannot wander off and its output needs no parsing.
 - **Custom tools with a human in the loop.** The chat only has read tools plus two that propose (a meal or a food preference). They do not save anything: they create a pending action that you confirm or dismiss in the UI.
 - **Cheap answers before the model.** Requests that can be settled by arithmetic (for example, a craving that cannot fit what is left today) never call Claude.
-- **Tests never call Claude.** The Agent SDK is mocked in the 150+ pytest tests, and CI (ruff, format check and pytest against a real Postgres) runs on every push.
+- **Few screens.** Twelve pages became five plus settings: logging lives in the chat and in «Lo he comido», and cravings are part of proposing dishes.
+- **Tests never call Claude.** The Agent SDK is mocked in the 145 pytest tests, and CI (ruff, format check and pytest against a real Postgres) runs on every push.
 
 ## Run it locally
 

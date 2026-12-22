@@ -4,8 +4,6 @@ from claude_agent_sdk import ResultMessage
 
 from app.diet_generator import (
     generate_day,
-    generate_single_meal,
-    remaining_budget,
     within_tolerance,
 )
 
@@ -37,19 +35,6 @@ def test_within_tolerance_false_when_kcal_off():
     real = dict(TARGET)
     real["kcal"] = TARGET["kcal"] * 0.5
     assert within_tolerance(real, TARGET, pct=0.05) is False
-
-
-def test_remaining_budget_subtracts_fixed_meals():
-    fixed_meals = [
-        {"kcal": 500.0, "protein_g": 40.0, "carbs_g": 50.0, "fat_g": 15.0},
-        {"kcal": 700.0, "protein_g": 50.0, "carbs_g": 70.0, "fat_g": 20.0},
-    ]
-    budget = remaining_budget(TARGET, fixed_meals)
-    assert budget == {"kcal": 800.0, "protein_g": 60.0, "carbs_g": 80.0, "fat_g": 25.0}
-
-
-def test_remaining_budget_with_no_fixed_meals_equals_target():
-    assert remaining_budget(TARGET, []) == TARGET
 
 
 # Coincide exactamente con los totales que produce GOOD_PROPOSAL via
@@ -122,7 +107,7 @@ def test_generate_day_returns_within_tolerance_on_first_good_attempt(monkeypatch
     monkeypatch.setattr("app.diet_generator.query", fake_query)
     _patch_foods(monkeypatch, lambda name: FAKE_MATCHES.get(name))
 
-    result = generate_day(DAY_TARGET, "maintenance", {})
+    result = generate_day(DAY_TARGET, "maintenance")
     assert result["attempts"] == 1
     assert len(result["meals"]) == 4
     # No afirmamos aqui que de la casualidad dentro de margen; solo que la
@@ -145,13 +130,13 @@ def test_generate_day_retries_until_max_attempts_when_never_within_tolerance(mon
     monkeypatch.setattr("app.diet_generator.query", fake_query)
     _patch_foods(monkeypatch, lambda name: FAKE_MATCHES.get(name))
 
-    result = generate_day(DAY_TARGET, "maintenance", {})
+    result = generate_day(DAY_TARGET, "maintenance")
     assert result["within_tolerance"] is False
     assert result["attempts"] == 5
     assert call_count["n"] == 5
 
 
-def test_generate_day_includes_hints_in_prompt(monkeypatch):
+def test_generate_day_includes_the_wish_in_the_prompt(monkeypatch):
     captured_prompts = []
 
     async def fake_query(prompt, options):
@@ -161,14 +146,8 @@ def test_generate_day_includes_hints_in_prompt(monkeypatch):
     monkeypatch.setattr("app.diet_generator.query", fake_query)
     _patch_foods(monkeypatch, lambda name: FAKE_MATCHES.get(name))
 
-    generate_day(DAY_TARGET, "maintenance", {"desayuno": "jamon"})
+    generate_day(DAY_TARGET, "maintenance", "algo con jamon")
     assert "jamon" in captured_prompts[0]
-
-
-# Coincide con salmon (150g) via FAKE_MATCHES: kcal=200*1.5=300,
-# protein=20*1.5=30, carbs=0*1.5=0, fat=13*1.5=19.5 -> exacto, dentro de
-# margen en el primer intento.
-MEAL_BUDGET = {"kcal": 300.0, "protein_g": 30.0, "carbs_g": 0.0, "fat_g": 19.5}
 
 
 def test_generate_day_accepts_meal_names_subset(monkeypatch):
@@ -189,22 +168,7 @@ def test_generate_day_accepts_meal_names_subset(monkeypatch):
     result = generate_day(
         {"kcal": 700.0, "protein_g": 60.0, "carbs_g": 60.0, "fat_g": 25.0},
         "maintenance",
-        {},
         meal_names=("comida", "merienda", "cena"),
     )
     assert {m["meal_name"] for m in result["meals"]} == {"comida", "merienda", "cena"}
     assert "desayuno" not in captured_schemas[0]["properties"]
-
-
-def test_generate_single_meal_returns_resolved_meal(monkeypatch):
-    async def fake_query(prompt, options):
-        yield _fake_result({"food_item": "salmon", "quantity_grams": 150})
-
-    monkeypatch.setattr("app.diet_generator.query", fake_query)
-    _patch_foods(monkeypatch, lambda name: FAKE_MATCHES.get(name))
-
-    meal = generate_single_meal("cena", MEAL_BUDGET, "maintenance", "salmon")
-    assert meal["meal_name"] == "cena"
-    assert meal["food_item"] == "salmon"
-    assert "within_tolerance" in meal
-    assert "attempts" in meal

@@ -11,10 +11,12 @@ from typing import Any
 
 from claude_agent_sdk import McpSdkServerConfig, create_sdk_mcp_server, tool
 
+from app import diary, profile
+from app.compensation import get_active_compensation
 from app.db import get_connection
 
-MACROS = ("kcal", "protein_g", "carbs_g", "fat_g")
-MEAL_NAMES = ("desayuno", "comida", "merienda", "cena", "extra")
+MACROS = profile.MACROS
+MEAL_NAMES = (*diary.MEALS, diary.EXTRA)
 SERVER = "nutri"
 
 
@@ -23,63 +25,22 @@ def _round(values: dict) -> dict:
 
 
 def profile_and_target() -> dict:
-    """Profile, today's target (with any pending compensation) and the AI target if there is one."""
-    from app import main as core
-
-    profile = core.get_user_profile()
-    if profile is None:
-        return {"profile": None, "note": "El usuario aún no ha completado su perfil."}
-    result: dict[str, Any] = {"profile": profile, "compensation": core.get_active_compensation()}
-    try:
-        formula = core.apply_pending_compensation(core.compute_formula_macro_target(profile))
-        closed = core.closures.get(date.today())
-        if closed:  # once closed, the day keeps the target it was compared with
-            formula |= closed["target"]
-        result["target_today"] = {key: formula[key] for key in MACROS} | {"method": formula["method_label"]}
-    except ValueError:
-        result["target_today"] = None
-        result["note"] = "No hay medidas corporales: no se puede calcular el objetivo."
-    agent = core.get_latest_agent_macro_target()
-    if agent:
-        result["ai_target"] = {key: agent[key] for key in (*MACROS, "explanation", "computed_at")}
-    return result
-
-
-def eaten_on(day: date) -> dict:
-    """Meals logged for a day, with the macros of each item and the totals."""
-    with get_connection() as conn, conn.cursor() as cur:
-        cur.execute(
-            """
-            SELECT dm.meal_name, dm.food_item, dm.quantity_grams,
-                   dm.quantity_grams / 100.0 * f.kcal_100g, dm.quantity_grams / 100.0 * f.protein_100g,
-                   dm.quantity_grams / 100.0 * f.carbs_100g, dm.quantity_grams / 100.0 * f.fat_100g
-            FROM diet_versions dv
-            JOIN diet_meals dm ON dm.diet_version_id = dv.id
-            LEFT JOIN foods f ON f.id = dm.matched_food_id
-            WHERE dv.valid_from = %s AND dv.valid_to = %s
-            ORDER BY dm.id
-            """,
-            (day, day),
-        )
-        rows = cur.fetchall()
-    items = [
-        {
-            "meal": row[0],
-            "food": row[1],
-            "grams": float(row[2]),
-            **(
-                _round(dict(zip(MACROS, row[3:], strict=True))) if row[3] is not None else {"unmatched": True}
-            ),
-        }
-        for row in rows
-    ]
-    totals = {key: round(sum(item.get(key, 0) for item in items), 1) for key in MACROS}
-    return {"date": day.isoformat(), "items": items, "totals": totals}
+    """Profile and today's target, with any pending compensation."""
+    user = profile.get_user_profile()
+    if user is None:
+        return {"profile": None, "note": "El usuario aún no ha completado sus datos en Ajustes."}
+    result: dict[str, Any] = {"profile": user, "compensation": get_active_compensation()}
+    target = profile.target_for(date.today())
+    if target is None:
+        return result | {"target_today": None, "note": "No hay medidas corporales: no se puede calcular."}
+    return result | {
+        "target_today": {key: target[key] for key in MACROS} | {"method": target["method_label"]}
+    }
 
 
 def today() -> dict:
     """What has been eaten today and what is left of the target."""
-    result = eaten_on(date.today())
+    result = diary.eaten_on(date.today())
     target = profile_and_target().get("target_today")
     if target:
         result["target"] = {key: target[key] for key in MACROS}
@@ -98,7 +59,7 @@ def history(days: int) -> list[dict]:
             (since,),
         )
         found = [row[0] for row in cur.fetchall()]
-    return [{"date": day.isoformat(), "totals": eaten_on(day)["totals"]} for day in found]
+    return [{"date": day.isoformat(), "totals": diary.eaten_on(day)["totals"]} for day in found]
 
 
 def progress(weeks: int) -> list[dict]:
@@ -215,8 +176,6 @@ def confirm_action(action_id: int, grams: dict[int, float] | None = None) -> dic
 
     grams = {item index: grams} are the user's corrections from the card; 0 drops that food.
     """
-    from app import main as core
-
     with get_connection() as conn, conn.cursor() as cur:
         cur.execute(
             "UPDATE chat_actions SET status = 'done' WHERE id = %s AND status = 'pending' "
@@ -243,7 +202,7 @@ def confirm_action(action_id: int, grams: dict[int, float] | None = None) -> dic
                 "UPDATE chat_actions SET payload = %s WHERE id = %s", (json.dumps(payload), action_id)
             )
         for item in items:
-            core.add_ad_hoc_meal(item["food"], item["grams"], payload["meal"])
+            diary.add_food(item["food"], item["grams"], payload["meal"])
     return {"kind": kind, **payload}
 
 
@@ -267,25 +226,24 @@ TOOL_LABELS = {
     "evolucion": "Mirando tu evolución",
     "buscar_alimentos": "Buscando en el catálogo",
     "proponer_comida": "Preparando el registro",
-    "plan_de_hoy": "Mirando el plan de tu nutricionista",
+    "plan_de_hoy": "Mirando tu plan de hoy",
     "proponer_gusto": "Preparando tus gustos",
 }
 
 
 def plan_today() -> dict:
-    """The nutritionist's plan for today (Día 1 = lunes), meal by meal with grams."""
-    from app.main import get_plan_day
-
-    plan = get_plan_day(date.today())
-    if plan is None:
-        return {"plan": None, "nota": "No hay planes de la nutricionista importados."}
+    """What is planned today, meal by meal with grams: the nutritionist's plan or the user's proposal."""
+    dishes = diary.planned_dishes(date.today())
+    if not dishes:
+        return {"plan": None, "nota": "No hay ningún plan para hoy."}
     return {
-        "dia": plan["day_number"],
-        "plan_desde": plan["plan_from"].isoformat(),
         "comidas": {
-            meal: [{"alimento": i["food"], "gramos": i["grams"]} for i in items]
-            for meal, items in plan["meals"].items()
-        },
+            meal: {
+                "plato": dish["title"],
+                "alimentos": [{"alimento": i["food"], "gramos": i["grams"]} for i in dish["items"]],
+            }
+            for meal, dish in dishes.items()
+        }
     }
 
 
@@ -363,7 +321,7 @@ def build_server(session_id: int) -> McpSdkServerConfig:
     async def _taste(args: dict) -> dict:
         return _text(propose_taste(session_id, str(args.get("tipo", "")), str(args.get("alimento", ""))))
 
-    @tool("plan_de_hoy", "Plan de la nutricionista para hoy: alimentos y gramos de cada comida.", {})
+    @tool("plan_de_hoy", "Plan de hoy (el de la nutricionista o el propuesto): alimentos y gramos.", {})
     async def _plan(_: dict) -> dict:
         return _text(plan_today())
 

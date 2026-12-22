@@ -4,10 +4,11 @@ from datetime import date, timedelta
 
 from fastapi.testclient import TestClient
 
-from app import closures, main, nutri_tools
+from app import closures, diary, nutri_tools, profile
 from app.compensation import apply_pending_compensation, get_active_compensation
 from app.db import get_connection
 from app.main import app
+from app.pages import hoy
 
 client = TestClient(app)
 TODAY = date.today()
@@ -46,10 +47,10 @@ def _close(day: date, factor: float = 1.0) -> dict:
 
 
 def _use_target(monkeypatch):
-    monkeypatch.setattr(main, "get_user_profile", lambda: {"current_goal": "maintenance"})
-    monkeypatch.setattr(
-        main, "compute_formula_macro_target", lambda profile: {**TARGET, "method_label": "real"}
-    )
+    for module in (profile, diary, hoy):
+        monkeypatch.setattr(module, "get_user_profile", lambda: {"current_goal": "maintenance"})
+    for module in (profile, hoy):
+        monkeypatch.setattr(module, "base_target", lambda profile: {**TARGET, "method_label": "real"})
 
 
 def test_streak_counts_closed_days_in_a_row_and_restarts_on_a_miss():
@@ -92,17 +93,19 @@ def test_closing_again_redoes_the_day_instead_of_adding_it_twice():
     assert round(first["kcal_delta"], 6) == round(again["kcal_delta"], 6) == 600  # 200 left + 400 of today
 
 
-def test_correcting_a_closed_day_updates_its_result(monkeypatch):
+def test_closing_again_after_correcting_updates_the_result(monkeypatch):
+    _use_target(monkeypatch)
     meal_id = _eat(TODAY, 1.5)
     assert not closures.close_day(TODAY, TARGET)["within"]
-    client.post(f"/corregir/{meal_id}", data={"food_item": "Día entero", "quantity_grams": "100"})
+    client.post("/hoy/gramos", data={f"g{meal_id}": "100"})
+    client.post("/hoy/cerrar")
     assert closures.get(TODAY)["within"]
     assert get_active_compensation(TODAY + timedelta(days=1)) is None
 
 
 def test_correcting_an_open_day_does_not_compensate():
     meal_id = _eat(TODAY, 0.2)
-    client.post(f"/corregir/{meal_id}", data={"food_item": "Día entero", "quantity_grams": "30"})
+    client.post("/hoy/gramos", data={f"g{meal_id}": "30"})
     assert get_active_compensation() is None and closures.get(TODAY) is None
 
 
@@ -112,7 +115,7 @@ def test_hoy_closes_the_day_shows_the_streak_and_notices_later_changes(monkeypat
     _eat(TODAY)
     html = client.post("/hoy/cerrar").text
     assert "1 día seguido" in html and "Cerrar el día" not in html
-    main.add_ad_hoc_meal("Día entero", 20, "extra")
+    diary.add_food("Día entero", 20)
     html = client.get("/").text
     assert "Has cambiado comidas" in html and "Cerrar de nuevo" in html
     html = client.post("/hoy/cerrar").text

@@ -12,8 +12,6 @@ from app.food_matching import alias_food_with_cursor, candidate_foods_with_curso
 MACRO_KEYS = ("kcal", "protein_g", "carbs_g", "fat_g")
 MEAL_NAMES = ("desayuno", "comida", "merienda", "cena")
 
-# Misma lista que se excluyó a mano del histórico en el Subsistema 1.
-
 MAX_ATTEMPTS = 5
 
 # cwd fuera del proyecto: evita heredar hooks/skills de Claude Code de este
@@ -84,11 +82,6 @@ def within_tolerance(real: dict, target: dict, pct: float = 0.05) -> bool:
         if deviation > pct:
             return False
     return True
-
-
-def remaining_budget(target: dict, fixed_meals: list) -> dict:
-    consumed = {key: sum(meal[key] for meal in fixed_meals) for key in MACRO_KEYS}
-    return {key: target[key] - consumed[key] for key in MACRO_KEYS}
 
 
 PICK_SCHEMA = {
@@ -267,13 +260,15 @@ def _round_grams(grams: float) -> float:
     return float(round(grams / 5) * 5) if grams >= 20 else float(round(grams))
 
 
-def fine_tune(meals: list, target: dict, passes: int = 40) -> list:
+def fine_tune(meals: list, target: dict, scale: dict | None = None, passes: int = 40) -> list:
     """Adjust the grams of the dishes' ingredients so the day hits the target macros.
 
     Claude picks the dishes and rough amounts; this does the arithmetic it is bad at. Each tunable
     ingredient (in the catalogue and not fixed, like a craving) moves within 50-160 % of Claude's
     amount, minimising the squared relative error of kcal, protein, carbs and fat (coordinate descent).
+    scale: what the error is relative to (the whole day's target when tuning only some of its meals).
     """
+    scale = scale or target
     per_gram = {}
     tunable = []
     for m, meal in enumerate(meals):
@@ -284,7 +279,7 @@ def fine_tune(meals: list, target: dict, passes: int = 40) -> list:
     if not tunable:
         return meals
     grams = {(m, i): g for m, i, g in tunable}
-    weights = {k: 1 / (target[k] ** 2) if target[k] else 0 for k in MACRO_KEYS}
+    weights = {k: 1 / (scale[k] ** 2) if scale[k] else 0 for k in MACRO_KEYS}
     totals = _day_totals(meals)
     for _ in range(passes):
         for m, i, g0 in tunable:
@@ -330,25 +325,36 @@ def _day_totals(meals: list) -> dict:
     return {key: sum(meal[key] for meal in meals) for key in MACRO_KEYS}
 
 
-def _fixed_text(fixed: dict | None) -> str:
-    if not fixed:
+def _craving_text(craving: dict | None) -> str:
+    if not craving:
         return ""
-    lines = [
-        f"- En {meal}: incluye {item['food_item']} ({round(float(item['quantity_grams']))} g, "
-        "estos gramos no se cambian) dentro de un plato que lo acompane bien"
-        for meal, item in fixed.items()
-    ]
-    return "Obligatorio (antojo del usuario):\n" + "\n".join(lines) + "\n"
+    return (
+        f"Obligatorio (antojo del usuario): incluye {craving['food_item']} "
+        f"({round(float(craving['quantity_grams']))} g, estos gramos no se cambian) en la comida donde "
+        "mejor encaje, dentro de un plato que lo acompane bien.\n"
+    )
+
+
+def _same_food(a: str, b: str) -> bool:
+    """«Chocolate negro» and «Chocolate negro 70%» are the same craving: never add it twice."""
+    a, b = a.strip().lower(), b.strip().lower()
+    return a in b or b in a
+
+
+def _craving_meal(proposal: dict, craving: dict, meal_names: tuple) -> str:
+    """Where Claude put the craving; if it forgot, the snack (or the last meal) takes it."""
+    for name in meal_names:
+        for ingredient in proposal[name].get("ingredients", []):
+            if _same_food(ingredient["food_item"], craving["food_item"]):
+                return name
+    return "merienda" if "merienda" in meal_names else meal_names[-1]
 
 
 def _enforce_fixed(proposal: dict, item: dict) -> dict:
     """Make sure the dish has the fixed item with its exact grams, whatever Claude did with it."""
-    name = item["food_item"].strip().lower()
     ingredients = [dict(i) for i in proposal.get("ingredients", [])]
     for ingredient in ingredients:
-        # «Chocolate negro» and «Chocolate negro 70%» are the same craving: never add it twice.
-        other = ingredient["food_item"].strip().lower()
-        if other == name or name in other or other in name:
+        if _same_food(ingredient["food_item"], item["food_item"]):
             ingredient["quantity_grams"] = item["quantity_grams"]
             ingredient["fixed"] = True
             break
@@ -360,10 +366,10 @@ def _enforce_fixed(proposal: dict, item: dict) -> dict:
 def _call_agent_for_day(
     target: dict,
     goal: str,
-    hints: dict,
+    wish: str,
     previous_attempt_note: str,
     meal_names: tuple = MEAL_NAMES,
-    fixed: dict | None = None,
+    craving: dict | None = None,
 ) -> dict:
     AGENT_CWD.mkdir(parents=True, exist_ok=True)
     options = ClaudeAgentOptions(
@@ -379,18 +385,12 @@ def _call_agent_for_day(
         allowed_tools=[],
         output_format={"type": "json_schema", "schema": _build_day_schema(meal_names)},
     )
-    hints_lines = [f"- {meal}: {hint}" for meal, hint in hints.items() if hint]
-    hints_text = (
-        ("Directrices por comida (orientacion suave, no exacta):\n" + "\n".join(hints_lines) + "\n")
-        if hints_lines
-        else ""
-    )
     prompt = (
         f"Objetivo para estas comidas: {json.dumps(target, ensure_ascii=False)}\n"
         f"Objetivo del usuario: {goal}\n"
         f"{preferences.prompt_text()}"
-        f"{hints_text}"
-        f"{_fixed_text(fixed)}"
+        f"{f'Peticion del usuario: {wish}' + chr(10) if wish else ''}"
+        f"{_craving_text(craving)}"
         f"{previous_attempt_note}"
         f"Propon un plato para cada comida: {', '.join(meal_names)}."
     )
@@ -445,13 +445,19 @@ def _say(progress, text: str, detail: str = "", level: str = "info") -> None:
 def generate_day(
     target: dict,
     goal: str,
-    hints: dict,
+    wish: str = "",
     meal_names: tuple = MEAL_NAMES,
-    fixed: dict | None = None,
+    craving: dict | None = None,
+    eaten: dict | None = None,
     progress=None,
 ) -> dict:
-    """A day of dishes. fixed = {meal: {food_item, quantity_grams}} goes inside that meal's dish as is."""
-    fixed = fixed or {}
+    """Dishes for the given meals so that, with what is already `eaten`, the day hits its target.
+
+    wish: what the user feels like, in their words. craving = {food_item, quantity_grams}: goes in with
+    its exact grams. The totals returned are the whole day's.
+    """
+    eaten = eaten or dict.fromkeys(MACRO_KEYS, 0)
+    left = {key: max(0.0, target[key] - eaten[key]) for key in MACRO_KEYS}
     note = why = ""
     substitution_asked = False
     meals: list = []
@@ -460,14 +466,15 @@ def generate_day(
         _say(
             progress,
             "Claude está pensando los platos" + (f" (intento {attempt})" if attempt > 1 else ""),
-            f"{len(meal_names)} comidas para {target['kcal']:.0f} kcal, "
-            f"{target['protein_g']:.0f} g de proteína, "
-            f"{target['carbs_g']:.0f} g de hidratos y {target['fat_g']:.0f} g de grasa"
+            f"{', '.join(meal_names).capitalize()}: {left['kcal']:.0f} kcal, "
+            f"{left['protein_g']:.0f} g de proteína, "
+            f"{left['carbs_g']:.0f} g de hidratos y {left['fat_g']:.0f} g de grasa"
             + (f". Le pido que corrija: {why}" if why else ""),
         )
-        proposal = _call_agent_for_day(target, goal, hints, note, meal_names, fixed)
-        for meal_name, item in fixed.items():
-            proposal[meal_name] = _enforce_fixed(proposal[meal_name], item)
+        proposal = _call_agent_for_day(left, goal, wish, note, meal_names, craving)
+        if craving:
+            place = _craving_meal(proposal, craving, meal_names)
+            proposal[place] = _enforce_fixed(proposal[place], craving)
         titles = ", ".join(
             proposal[name].get("title", proposal[name].get("food_item", "")) for name in meal_names
         )
@@ -476,8 +483,8 @@ def generate_day(
         names = _ingredient_names([proposal[name] for name in meal_names])
         foods = resolve_names(names, progress) if progress else resolve_names(names)
         _say(progress, "Ajustando los gramos para cuadrar los macros")
-        meals = fine_tune([_resolve_meal(name, proposal[name], foods) for name in meal_names], target)
-        totals = _day_totals(meals)
+        meals = fine_tune([_resolve_meal(name, proposal[name], foods) for name in meal_names], left, target)
+        totals = _day_totals([eaten, *meals])
         missing = _unmatched(meals)
         bad = preferences.violations(meals)
         ok = within_tolerance(totals, target)
@@ -508,7 +515,8 @@ def generate_day(
         if not ok:
             reasons.append("ajustar cantidades para cuadrar los macros")
             note += (
-                f"Tu propuesta anterior dio como resultado real {json.dumps(totals, ensure_ascii=False)}, "
+                "Tu propuesta anterior dio como resultado real "
+                f"{json.dumps(_day_totals(meals), ensure_ascii=False)}, "
                 f"que no cuadra con el objetivo dentro de un 5%. Ajusta los gramos de los ingredientes "
                 f"para acercarte mas.\n"
             )
@@ -518,111 +526,3 @@ def generate_day(
             reasons.append(f"cambiar {', '.join(missing)} (no están en el catálogo)")
         why = " y ".join(reasons)
     return {"meals": meals, "totals": totals, "within_tolerance": False, "attempts": MAX_ATTEMPTS}
-
-
-def _call_agent_for_meal(
-    meal_name: str, budget: dict, goal: str, hint: str, previous_attempt_note: str
-) -> dict:
-    AGENT_CWD.mkdir(parents=True, exist_ok=True)
-    options = ClaudeAgentOptions(
-        system_prompt=(
-            "Eres un asistente de nutricion que propone una sola comida "
-            "realista con productos de supermercado espanol, ajustando los "
-            "gramos para acercarte lo maximo posible al presupuesto de "
-            "macros indicado. " + DISH_RULES
-        ),
-        max_turns=3,
-        cwd=str(AGENT_CWD),
-        setting_sources=[],
-        allowed_tools=[],
-        output_format={"type": "json_schema", "schema": MEAL_PROPOSAL_SCHEMA},
-    )
-    prompt = (
-        f"Comida a proponer: {meal_name}\n"
-        f"Presupuesto de macros para esta comida: {json.dumps(budget, ensure_ascii=False)}\n"
-        f"Objetivo del usuario: {goal}\n"
-        + preferences.prompt_text()
-        + (f"Directriz (orientacion suave, no exacta): {hint}\n" if hint else "")
-        + previous_attempt_note
-        + "Devuelve el plato."
-    )
-
-    async def _run() -> dict:
-        # Ver el comentario equivalente en _call_agent_for_day: cerrar el
-        # generador de query() explicitamente dentro de este mismo event
-        # loop evita que llamadas reales sucesivas (generate_single_meal
-        # tambien reintenta hasta MAX_ATTEMPTS) fallen con
-        # structured_output/result=None.
-        messages = query(prompt=prompt, options=options)
-        try:
-            async for message in messages:
-                if isinstance(message, ResultMessage):
-                    if message.is_error or message.structured_output is None:
-                        raise RuntimeError(f"Generacion de comida fallida: {message.result}")
-                    return message.structured_output
-            raise RuntimeError("Sin respuesta del agente")
-        finally:
-            await messages.aclose()
-
-    return anyio.run(_run)
-
-
-def generate_single_meal(meal_name: str, budget: dict, goal: str, hint: str, progress=None) -> dict:
-    note = ""
-    meal: dict = {}
-    for attempt in range(1, MAX_ATTEMPTS + 1):
-        _say(
-            progress,
-            f"Claude está pensando otro plato de {meal_name}"
-            + (f" (intento {attempt})" if attempt > 1 else ""),
-            f"Le quedan {budget['kcal']:.0f} kcal para esta comida" + (f"; pediste: {hint}" if hint else ""),
-        )
-        proposal = _call_agent_for_meal(meal_name, budget, goal, hint, note)
-        _say(progress, "Plato elegido", proposal.get("title", proposal.get("food_item", "")), "ok")
-        _say(progress, "Buscando los ingredientes en el catálogo")
-        names = _ingredient_names([proposal])
-        foods = resolve_names(names, progress) if progress else resolve_names(names)
-        _say(progress, "Ajustando los gramos")
-        meal = fine_tune([_resolve_meal(meal_name, proposal, foods)], budget)[0]
-        got = {key: meal[key] for key in MACRO_KEYS}
-        bad = preferences.violations([meal])
-        if bad:
-            _say(
-                progress,
-                "Descarto el plato: lleva algo que no te va",
-                preferences.violation_text(bad),
-                "warn",
-            )
-            note = (
-                "Has usado alimentos prohibidos por sus gustos o alergias: "
-                + ", ".join(v["ingredient"] for v in bad)
-                + ". Propon otro plato sin ellos.\n"
-            )
-            continue
-        if within_tolerance(got, budget):
-            _say(progress, "Cuadra dentro del ±5 %", _kcal_line(got, budget), "ok")
-            meal["within_tolerance"] = True
-            meal["attempts"] = attempt
-            return meal
-        missing = _unmatched([meal])
-        _say(
-            progress,
-            "Todavía no cuadra",
-            _kcal_line(got, budget)
-            + (
-                f". Sin datos en el catálogo: {', '.join(missing)}; le pido que los cambie."
-                if missing
-                else ""
-            ),
-            "warn",
-        )
-        note = (
-            f"Tu propuesta anterior dio como resultado real "
-            f"{json.dumps({key: meal[key] for key in MACRO_KEYS}, ensure_ascii=False)}, "
-            f"que no cuadra con el presupuesto dentro de un 5%. Ajusta los gramos.\n"
-        )
-        if missing:
-            note += f"No estan en el catalogo del supermercado: {', '.join(missing)}. Cambialos por otros.\n"
-    meal["within_tolerance"] = False
-    meal["attempts"] = MAX_ATTEMPTS
-    return meal

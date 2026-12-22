@@ -16,6 +16,6 @@ def test_expected_tables_exist():
         "diet_meals",
         "body_metrics",
         "user_profile",
-        "macro_targets",
+        "day_plans",
         "pending_compensation",
     } <= tables

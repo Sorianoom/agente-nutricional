@@ -1,96 +1,66 @@
 {# Lista de la compra, pasillo a pasillo. Llegan todos los pasillos; compra.js enseña uno y lleva los totales. #}
-{% from "_ui.html" import icon %}
-{% macro photo(p) %}{% if p and p.thumbnail %}<img src="{{ p.thumbnail }}" alt="" loading="lazy" decoding="async">{% else %}<span class="cp-nophoto">{{ icon("compra") }}</span>{% endif %}{% endmacro %}
-<div id="compra" class="cp" data-mode="lista">
+{% from "_ui.html" import icon, photo %}
+<div id="compra" class="cp">
+  <header class="head">
+    <h1 class="hero">Compra</h1>
+    <div class="head-btns">
+      <button type="button" class="icon-btn" data-search aria-label="Añadir producto">{{ icon("search") }}</button>
+      {% if shop.sections %}<button type="button" class="icon-btn" data-days aria-label="Días en la lista">{{ icon("days") }}</button>{% endif %}
+      <a class="icon-btn" href="/ajustes" aria-label="Ajustes">{{ icon("ajustes") }}</a>
+    </div>
+  </header>
 {% if not shop.sections %}
-  <div class="cp-empty">
-    <span class="cp-empty-icon">{{ icon("compra") }}</span>
-    <h1>No hay nada que comprar</h1>
-    <p>Añade la semana del plan y elegimos los productos. Los que ya cambiaste se recuerdan.</p>
-    <button type="button" class="cp-primary" hx-post="/compra/plan" hx-target="#compra" hx-swap="outerHTML">Añadir la semana del plan</button>
-    <button type="button" class="cp-link" data-search>Buscar un producto</button>
-    <a class="cp-link" href="/generar-dieta">Generar un día</a>
+  <div class="stack cp-empty">
+    <p class="lead">No hay nada que comprar.</p>
+    <p class="mute">Añade la semana de tu plan y elijo los productos de Mercadona. Los que cambies se recuerdan.</p>
+    <button type="button" class="btn fill" hx-post="/compra/plan" hx-target="#compra" hx-swap="outerHTML">Añadir la semana del plan</button>
+    <a class="btn soft" href="/comer?ver=proponme">Proponme platos</a>
   </div>
 {% else %}
-  <aside class="cp-side">
-    <h1>La compra</h1>
-    <nav class="cp-index" aria-label="Pasillos">
-      {% for s in shop.sections %}
-      <button type="button" data-goto="{{ s.section }}"><span>{{ s.section }}</span><small>{{ s.count }} · {{ eur(s.total) }}</small>{{ icon("check") }}</button>
-      {% endfor %}
-    </nav>
-  </aside>
-
-  <div class="cp-work">
-    <header class="cp-head">
-      <div class="cp-bar">
-        <a class="cp-icon plain cp-back" href="/mas" aria-label="Volver a Más">{{ icon("back") }}</a>
-        <div class="cp-modes" role="group" aria-label="Modo">
-          <button type="button" data-mode-to="lista" aria-pressed="true">Lista</button>
-          <button type="button" data-mode-to="tienda" aria-pressed="false">Tienda</button>
-        </div>
-        <button type="button" class="cp-icon" data-days aria-label="Días en la lista">{{ icon("days") }}<span>Días</span></button>
-        <button type="button" class="cp-icon" data-search aria-label="Añadir producto">{{ icon("search") }}<span>Añadir producto</span></button>
+  <div class="cp-work stack">
+    <p class="line mute"><span id="cp-count" aria-live="polite"></span><span id="cp-total">{{ eur(shop.total) }}</span></p>
+    <section class="panel">
+      <div class="line cp-bar">
+        <button type="button" class="cp-title" data-index aria-label="Ver todos los pasillos"><h2 id="cp-aisle">{{ shop.sections[0].section }}</h2><small id="cp-left"></small></button>
+        <button type="button" class="icon-btn dark" data-prev aria-label="Pasillo anterior">{{ icon("left") }}</button>
+        <button type="button" class="icon-btn dark" data-next aria-label="Pasillo siguiente">{{ icon("right") }}</button>
       </div>
-      <nav class="cp-steps" aria-label="Pasillos"></nav>
-      <button type="button" class="cp-title" data-index aria-label="Ver todos los pasillos"><span><b id="cp-aisle">{{ shop.sections[0].section }}</b>{{ icon("down") }}</span></button>
-      <p class="cp-sub" id="cp-sub" aria-live="polite"></p>
-    </header>
-
-    <div class="cp-scroll" id="cp-scroll">
       {% for s in shop.sections %}
-      <section class="cp-aisle" data-aisle="{{ s.section }}" aria-label="{{ s.section }}" {% if not loop.first %}hidden{% endif %}>
+      <div class="cp-aisle" data-aisle="{{ s.section }}" {% if not loop.first %}hidden{% endif %}>
         {% for li in s.lines %}
         {% set p = li.product %}
         {% set name = short_name(p.name) if p else li.need.name %}
         {% set changed = li.replaced and p and li.replaced != p.name %}
         <article class="cp-card{% if li.home %} is-home{% endif %}" data-key="{{ li.key }}" data-cost="{{ li.cost or 0 }}" {% if li.checked %}data-done{% endif %}>
-          <div class="cp-photo">
-            <button type="button" class="cp-open" data-product="{{ li.key }}" aria-label="Ver y cambiar {{ name }}">{{ photo(p) }}</button>
-            <button type="button" class="cp-tick" data-tick aria-pressed="{{ 'true' if li.checked else 'false' }}" aria-label="En el carro: {{ name }}">{{ photo(p) }}<span class="cp-check">{{ icon("check") }}</span></button>
-            {% if li.home %}<span class="cp-tag">Ya lo tengo</span>{% elif not p %}<span class="cp-tag warn">Elegir</span>{% elif not p.available %}<span class="cp-tag warn">Ya no se vende</span>{% elif changed %}<span class="cp-tag warn">Sustituto</span>{% endif %}
-            <button type="button" class="cp-swap" data-product="{{ li.key }}" aria-label="Ver y cambiar {{ name }}">{{ icon("swap") }}</button>
-            {% if li.packages > 1 %}<span class="cp-many">{{ li.packages }} uds.</span>{% endif %}
-            <div class="cp-stepper">
-              <button type="button" id="menos-{{ li.key | urlencode }}" aria-label="Un paquete menos de {{ name }}" {% if li.home %}disabled{% endif %} hx-post="/compra/cantidad" hx-vals='{{ {"key": li.key, "packages": li.packages - 1} | tojson }}' hx-target="#compra" hx-swap="outerHTML">{{ icon("minus") }}</button>
-              <span>{{ li.packages }}</span>
-              <button type="button" id="mas-{{ li.key | urlencode }}" aria-label="Un paquete más de {{ name }}" hx-post="/compra/cantidad" hx-vals='{{ {"key": li.key, "packages": li.packages + 1} | tojson }}' hx-target="#compra" hx-swap="outerHTML">{{ icon("registrar") }}</button>
-            </div>
+          <button type="button" class="cp-tick" {% if li.home %}data-product="{{ li.key }}"{% else %}data-tick{% endif %} aria-pressed="{{ 'true' if li.checked else 'false' }}" aria-label="En el carro: {{ name }}"><span class="cp-photo">{{ photo(p, name, 84) }}</span>{{ icon("check") }}</button>
+          <button type="button" class="cp-open" data-product="{{ li.key }}" aria-label="Ver y cambiar {{ name }}">
+            <b class="cp-name">{{ name }}</b>
+            <small>{% if p %}{{ size_text(p) }} · {{ eur(li.cost) }}{% else %}Elige un producto{% endif %}</small>
+            {% if li.home %}<small class="cp-tag">Ya lo tengo</small>{% elif p and not p.available %}<small class="cp-tag">Ya no se vende</small>{% elif changed %}<small class="cp-tag">Sustituto</small>{% endif %}
+          </button>
+          <div class="stepper">
+            <button type="button" id="menos-{{ li.key | urlencode }}" aria-label="Un paquete menos de {{ name }}" {% if li.home %}disabled{% endif %} hx-post="/compra/cantidad" hx-vals='{{ {"key": li.key, "packages": li.packages - 1} | tojson }}' hx-target="#compra" hx-swap="outerHTML">{{ icon("minus") }}</button>
+            <span>{{ li.packages }}</span>
+            <button type="button" id="mas-{{ li.key | urlencode }}" aria-label="Un paquete más de {{ name }}" hx-post="/compra/cantidad" hx-vals='{{ {"key": li.key, "packages": li.packages + 1} | tojson }}' hx-target="#compra" hx-swap="outerHTML">{{ icon("plus") }}</button>
           </div>
-          <p class="cp-name">{{ name }}</p>
-          <p class="cp-meta">{% if p %}<b>{{ eur(li.cost) }}</b> · {{ size_text(p) }}{% else %}Elige un producto{% endif %}</p>
         </article>
         {% endfor %}
-      </section>
+      </div>
       {% endfor %}
-    </div>
-
-    <footer class="cp-foot">
-      <p><b id="cp-foot-l">{{ eur(shop.total) }} en total</b><span id="cp-foot-r">{{ shop.count }} productos</span></p>
-      <button type="button" class="cp-prev" data-prev aria-label="Pasillo anterior">{{ icon("back") }}</button>
-      <button type="button" class="cp-primary cp-next" data-next><span></span>{{ icon("chev") }}</button>
-    </footer>
+    </section>
+    <button type="button" class="btn soft" data-forward></button>
   </div>
 
-  <div class="cp-fin" hidden>
-    <div class="cp-scroll">
-      <p class="cp-sub" id="cp-fin-sub"></p>
-      <h1 id="cp-fin-title"></h1>
-      <p class="cp-fin-total"><b id="cp-fin-total"></b> según la web de Mercadona</p>
-      <ul class="cp-rows">
-        {% for s in shop.sections %}{% for li in s.lines if not li.home %}
-        <li data-missing="{{ li.key }}">
-          <span class="cp-thumb">{{ photo(li.product) }}</span>
-          <div><b>{{ short_name(li.product.name) if li.product else li.need.name }}</b><small>{{ s.section }}{% if li.product %} · {{ size_text(li.product) }}{% endif %}</small></div>
-          <button type="button" class="cp-soft" data-goto="{{ s.section }}">Ir</button>
-        </li>
-        {% endfor %}{% endfor %}
-      </ul>
-    </div>
-    <footer class="cp-foot cp-foot-fin">
-      <button type="button" class="cp-primary" hx-post="/compra/vaciar" hx-target="#compra" hx-swap="outerHTML" hx-confirm="¿Vaciar la lista de la compra? Tus productos elegidos se recuerdan.">Terminar y vaciar la lista</button>
-      <button type="button" class="cp-link" data-mode-to="tienda">Seguir comprando</button>
-    </footer>
+  <div class="cp-fin stack" hidden>
+    <p class="lead" id="cp-fin-title"></p>
+    <p class="mute"><b id="cp-fin-total"></b> según la web de Mercadona.</p>
+    <section class="card rows">
+      {% for s in shop.sections %}{% for li in s.lines if not li.home %}
+      <button type="button" data-missing="{{ li.key }}" data-goto="{{ s.section }}"><span>{{ short_name(li.product.name) if li.product else li.need.name }}</span><span class="mute">{{ s.section }}</span></button>
+      {% endfor %}{% endfor %}
+    </section>
+    <button type="button" class="btn fill" hx-post="/compra/vaciar" hx-target="#compra" hx-swap="outerHTML" hx-confirm="¿Vaciar la lista de la compra? Tus productos elegidos se recuerdan.">Terminar y vaciar la lista</button>
+    <button type="button" class="btn soft" data-goto="{{ shop.sections[0].section }}">Seguir comprando</button>
   </div>
 {% endif %}
 </div>

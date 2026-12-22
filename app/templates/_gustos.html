@@ -1,0 +1,13 @@
+{% from "_ui.html" import icon %}
+<div id="gustos" class="stack tight">
+  <section class="card rows tastes">
+    {% for kind, label in kinds.items() %}
+    <div><span>{{ label }}</span>
+      <div class="chips">{% for p in prefs[kind] %}<span class="chip">{{ p.name }}<button type="button" class="x" aria-label="Quitar {{ p.name }}" hx-post="/ajustes/gustos/{{ p.id }}/quitar" hx-target="#gustos" hx-swap="outerHTML">{{ icon("x") }}</button></span>{% else %}<span class="mute">Nada</span>{% endfor %}</div></div>
+    {% endfor %}
+  </section>
+  <form class="stack tight" hx-post="/ajustes/gustos" hx-target="#gustos" hx-swap="outerHTML">
+    <label class="field">Añadir alimento<input name="name" maxlength="80" required autocomplete="off" placeholder="Por ejemplo, champiñones"></label>
+    <div class="chips"><button class="chip" name="kind" value="dislike">No me gusta</button><button class="chip" name="kind" value="allergy">Alergia</button><button class="chip" name="kind" value="like">Me gusta</button></div>
+  </form>
+</div>

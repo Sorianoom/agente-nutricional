@@ -1,41 +1,41 @@
 {# Panel de un producto de la lista: paquetes, por qué se cambió y alternativas. #}
-{% from "_ui.html" import icon %}
+{% from "_ui.html" import icon, photo %}
 {% set p = li.product %}
 {% macro macros(x) %}{% if x.kcal_100g is not none %}{{ x.kcal_100g | round | int }} kcal · {{ "%g" | format(x.protein_100g or 0) | replace(".", ",") }} g prot./100 g{% endif %}{% endmacro %}
-<div class="cp-product" data-sheet-key="{{ li.key }}">
+<div class="stack" data-sheet-key="{{ li.key }}">
   <div class="cp-product-head">
-    <span class="cp-thumb big">{% if p and p.thumbnail %}<img src="{{ p.thumbnail }}" alt="">{% else %}<span class="cp-nophoto">{{ icon("compra") }}</span>{% endif %}</span>
+    <span class="cp-thumb big">{{ photo(p, p.name if p else li.need.name, 84) }}</span>
     <div><h2>{{ p.name if p else li.need.name }}</h2>
       <p>{% if p %}{{ size_text(p) }} · {{ eur(p.price) }}<br>{{ macros(p) }}{% else %}Todavía no tiene producto de Mercadona.{% endif %}</p></div>
-    <button type="button" class="cp-icon plain" data-close aria-label="Cerrar">{{ icon("close") }}</button>
+    <button type="button" class="icon-btn plain" data-close aria-label="Cerrar">{{ icon("x") }}</button>
   </div>
   <div class="cp-product-qty">
     <p>{% if li.need %}Para «{{ li.need.name | lower }}»: {{ weight(li.need.grams) }}{% else %}Añadido por ti{% endif %}{% if li.remembered %}<br>Tu producto de siempre{% endif %}<b>{{ "Ya lo tengo" if li.home else eur(li.cost) }}</b></p>
     {% if p %}
-    <div class="cp-stepper inline">
+    <div class="stepper">
       <button type="button" id="hoja-menos" aria-label="Un paquete menos" {% if li.home %}disabled{% endif %} hx-post="/compra/cantidad" hx-vals='{{ {"key": li.key, "packages": li.packages - 1} | tojson }}' hx-target="#compra" hx-swap="outerHTML">{{ icon("minus") }}</button>
       <span>{{ li.packages }}</span>
-      <button type="button" id="hoja-mas" aria-label="Un paquete más" hx-post="/compra/cantidad" hx-vals='{{ {"key": li.key, "packages": li.packages + 1} | tojson }}' hx-target="#compra" hx-swap="outerHTML">{{ icon("registrar") }}</button>
+      <button type="button" id="hoja-mas" aria-label="Un paquete más" hx-post="/compra/cantidad" hx-vals='{{ {"key": li.key, "packages": li.packages + 1} | tojson }}' hx-target="#compra" hx-swap="outerHTML">{{ icon("plus") }}</button>
     </div>
     {% endif %}
   </div>
-  {% if p and not p.available %}<p class="cp-note">Mercadona ya no vende este producto. Elige otro.</p>
-  {% elif li.replaced and p and li.replaced != p.name %}<p class="cp-note">Sustituye a «{{ li.replaced }}», que {{ li.replaced_why }}. Es el más parecido.</p>{% endif %}
+  {% if p and not p.available %}<p class="notice">Mercadona ya no vende este producto. Elige otro.</p>
+  {% elif li.replaced and p and li.replaced != p.name %}<p class="notice">Sustituye a «{{ li.replaced }}», que {{ li.replaced_why }}. Es el más parecido.</p>{% endif %}
   {% if alternatives %}
   <div><h3>Cambiar por</h3>
     <ul class="cp-rows">
       {% for a in alternatives %}
       <li><button type="button" class="cp-alt" data-follow="{{ li.key if li.need else 'manual:' ~ a.id }}" data-then="product"
             hx-post="/compra/elegir" hx-vals='{{ {"key": li.key, "food_id": a.id} | tojson }}' hx-target="#compra" hx-swap="outerHTML">
-        <span class="cp-thumb">{% if a.thumbnail %}<img src="{{ a.thumbnail }}" alt="" loading="lazy">{% endif %}</span>
+        <span class="cp-thumb">{{ photo(a, a.name, 52) }}</span>
         <span class="cp-alt-text"><b>{{ short_name(a.name) }}</b><small>{{ size_text(a) }} · {{ macros(a) }}</small></span>
         <span class="cp-alt-price"><b>{{ eur(a.cost) }}</b>{% if a.packages > 1 %}<small>{{ a.packages }} uds.</small>{% endif %}</span></button></li>
       {% endfor %}
     </ul></div>
   {% endif %}
-  <div class="cp-two">
-    <button type="button" class="cp-soft" data-search="{{ li.key }}">Buscar otro</button>
-    {% if not li.home %}<button type="button" class="cp-soft" data-then="close" hx-post="/compra/cantidad" hx-vals='{{ {"key": li.key, "packages": 0} | tojson }}' hx-target="#compra" hx-swap="outerHTML">{{ "Ya lo tengo en casa" if li.need else "Quitar de la lista" }}</button>
-    {% else %}<button type="button" class="cp-soft" hx-post="/compra/cantidad" hx-vals='{{ {"key": li.key, "packages": 1} | tojson }}' hx-target="#compra" hx-swap="outerHTML">Sí hay que comprarlo</button>{% endif %}
+  <div class="two">
+    <button type="button" class="btn soft" data-search="{{ li.key }}">Buscar otro</button>
+    {% if not li.home %}<button type="button" class="btn soft" data-then="close" hx-post="/compra/cantidad" hx-vals='{{ {"key": li.key, "packages": 0} | tojson }}' hx-target="#compra" hx-swap="outerHTML">{{ "Ya lo tengo en casa" if li.need else "Quitar de la lista" }}</button>
+    {% else %}<button type="button" class="btn soft" hx-post="/compra/cantidad" hx-vals='{{ {"key": li.key, "packages": 1} | tojson }}' hx-target="#compra" hx-swap="outerHTML">Sí hay que comprarlo</button>{% endif %}
   </div>
 </div>

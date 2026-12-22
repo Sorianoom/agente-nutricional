@@ -1,49 +1,38 @@
+from pathlib import Path
+
+import pytest
 from fastapi.testclient import TestClient
 
-from app.main import app
-from scripts.sync_vbrain_theme import build_css, build_js
+from app.food_icons import icon_for
+from app.main import MOVED, app
 
 client = TestClient(app)
 
 
-def test_every_page_loads_vbrain_tokens_and_both_navs():
-    html = client.get("/perfil").text
-    assert "/static/vb-theme.css" in html and "/static/app.css" in html
-    assert 'class="sidebar' in html and 'class="tabbar' in html and 'class="subnav' in html
-
-
-def test_static_theme_files_are_served():
-    for name in ("vb-theme.css", "vb-themes.js", "app.css", "app.js"):
-        assert client.get(f"/static/{name}").status_code == 200
-
-
-def test_evolucion_shows_the_charts():
-    response = client.get("/evolucion")
-    assert response.status_code == 200
-    assert "chart-weight" in response.text
-
-
-def test_mas_lists_secondary_pages_and_appearance():
-    html = client.get("/mas").text
-    for href in ("/generar-dieta", "/antojo", "/corregir", "/macros", "/medidas", "/perfil"):
+@pytest.mark.parametrize("path", ["/", "/comer", "/chat", "/compra", "/progreso", "/ajustes"])
+def test_every_page_has_the_same_menu(path):
+    html = client.get(path).text
+    for href in ("/", "/comer", "/chat", "/compra", "/progreso"):
         assert f'href="{href}"' in html
-    assert 'id="apariencia"' in html
+    assert "/static/app.css" in html and "/static/app.js" in html
 
 
-def test_sync_turns_tailwind_theme_into_plain_css_and_keeps_only_tokens():
-    css = build_css(
-        '@import "tailwindcss";\n@theme { --color-bg: #000; }\n:root { --app-bg: #111; }\n'
-        'html[data-theme="x"] { --color-bg: #222; }\n.md { color: red; }\n'
-        ".glass { background: var(--color-panel); }"
-    )
-    assert ":root {\n  --color-bg: #000;" in css
-    assert 'html[data-theme="x"]' in css and ".glass" in css
-    assert ".md" not in css and "tailwindcss" not in css
+def test_links_to_the_old_pages_still_arrive_somewhere():
+    for old, new in MOVED.items():
+        response = client.get(old, follow_redirects=False)
+        assert response.status_code == 301 and response.headers["location"] == new
+        assert client.get(old).status_code == 200
 
 
-def test_sync_reads_theme_list_from_appearance():
-    js = build_js(
-        "export const THEMES = [\n  { id: 'noche', label: 'Noche', light: false, swatch: 'x' },\n] as const\n"
-        "export const ACCENTS = [\n  { id: 'original', label: 'Del diseño', swatch: 'y' },\n] as const\n"
-    )
-    assert '"id": "noche"' in js and '"light": false' in js and '"label": "Del diseño"' in js
+def test_every_food_has_a_drawing():
+    expected = {
+        "Pechuga de pollo": "meat",
+        "Copos de avena": "grain",
+        "Aceite de oliva virgen": "bottle",
+        "Huevos grandes L": "egg",
+        "Algo que no conozco": "bowl",
+    }
+    for name, icon in expected.items():
+        assert icon_for(name) == icon, name
+        for suffix in ("", "-off"):
+            assert Path(f"app/static/food/{icon}{suffix}.webp").exists()

@@ -24,15 +24,13 @@ from claude_agent_sdk import (
 )
 from fastapi import APIRouter, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
-from fastapi.templating import Jinja2Templates
 from markdown_it import MarkdownIt
 
-from app import assets, nutri_tools, preferences
+from app import nutri_tools, preferences
 from app.db import get_connection
+from app.web import templates
 
 router = APIRouter()
-templates = Jinja2Templates(directory="app/templates")
-assets.install(templates)
 markdown = MarkdownIt("commonmark", {"html": False, "breaks": True}).enable("table")
 
 AGENT_CWD = Path(tempfile.gettempdir()) / "agentenutricional_chat"
@@ -41,7 +39,8 @@ PHOTO_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif"}
 PHOTO_MAX_BYTES = 5 * 1024 * 1024
 PHOTO_DEFAULT_TEXT = "¿Qué hay en esta foto? Calcula lo que me he comido."
 SYSTEM_PROMPT = """Eres Nutri, el asistente de nutrición personal de la app. Hablas en español, \
-cercano y breve (2-6 frases salvo que pidan detalle), con listas o tablas cortas cuando ayuden.
+cercano y breve (1-4 frases salvo que pidan detalle), con listas cortas cuando ayuden. Nunca uses tablas: \
+no caben en el móvil.
 
 Reglas:
 - Cualquier número sobre el usuario (objetivo, lo comido, lo que queda, su evolución) sale de tus \
@@ -49,7 +48,8 @@ herramientas. Si una herramienta no tiene el dato, dilo; no lo inventes.
 - Para macros de alimentos usa buscar_alimentos (valores por 100 g) y calcula con los gramos. Busca \
 todos los alimentos que necesites en UNA sola llamada (lista textos), nunca uno por llamada.
 - Si el usuario cuenta lo que ha comido o quiere apuntarlo, usa proponer_comida. Eso NO guarda nada: \
-dile que lo confirme con el botón de la tarjeta.
+dile que lo confirme con el botón de la tarjeta. No repitas en el texto los alimentos, gramos ni macros \
+que ya salen en la tarjeta: di solo el total y lo que no tengas claro.
 - Recetas: si piden una receta o qué cocinar, da un plato real con gramos de cada ingrediente \
 que encaje en lo que le queda hoy (hoy + buscar_alimentos para cuadrar los macros). Por defecto, la \
 versión rápida: título, minutos, ingredientes con gramos, 3-5 pasos cortos y kcal y macros del plato; \

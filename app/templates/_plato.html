@@ -1,0 +1,21 @@
+{# Una fila de plato que se abre: ingredientes y receta. proposal: con «Otro plato» y «No me gusta». #}
+{% from "_ui.html" import tile, icon %}
+<details class="dish">
+  <summary>
+    {{ tile(dish.icon, 60, cls="tv") }}
+    <span class="grow"><b>{{ dish.title }}</b><small>{{ dish.meal | capitalize }} · {{ dish.kcal | whole }} kcal{% if dish.minutes %} · {{ dish.minutes }} min{% endif %}</small></span>
+  </summary>
+  <div class="dish-body">
+    <ul class="ings{% if proposal %} editable{% endif %}">
+      {% for i in dish["items"] %}
+      <li><span>{{ i.food }}{% if i.raw %} <small>en crudo</small>{% endif %}{% if i.unmatched %} <small>sin datos</small>{% endif %}</span>
+        <span class="mute amount">{{ i.grams | whole }} g{% if i.measure %}<small>{{ i.measure }}</small>{% endif %}</span>
+        {% if proposal and not i.fixed %}<button type="button" class="x" aria-label="No me gusta: {{ i.food }}" hx-post="/comer/no-me-gusta" hx-vals='{{ {"name": i.food} | tojson }}' hx-target="closest li" hx-swap="innerHTML">{{ icon("x") }}</button>{% endif %}</li>
+      {% endfor %}
+    </ul>
+    {% with big = False, named = False %}{% include "_receta.html" %}{% endwith %}
+  </div>
+</details>
+{% if proposal %}
+<button type="button" class="link another" data-job="/comer/otro" data-include="#estado" data-vals='{{ {"meal": dish.meal} | tojson }}' data-target="#propuesta" data-title="Buscando otro plato">Otro plato</button>
+{% endif %}

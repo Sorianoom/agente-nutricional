@@ -56,13 +56,11 @@ def test_generate_day_reports_each_step(monkeypatch):
     monkeypatch.setattr(dg, "resolve_names", lambda names, progress=None: {n: food for n in names})
     steps = []
     target = {"kcal": 2000, "protein_g": 150, "carbs_g": 200, "fat_g": 60}
-    dg.generate_day(
-        target, "maintenance", {}, progress=lambda text, detail="", level="info": steps.append(text)
-    )
+    dg.generate_day(target, "maintenance", progress=lambda text, detail="", level="info": steps.append(text))
     assert steps[0].startswith("Claude está pensando los platos")
     assert "Platos elegidos" in steps and "Buscando los ingredientes en el catálogo" in steps
     assert "Ajustando los gramos para cuadrar los macros" in steps
 
 
 def test_pages_use_the_live_progress():
-    assert "/static/jobs.js" in client.get("/").text
+    assert "/static/jobs.js" in client.get("/comer").text

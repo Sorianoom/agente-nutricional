@@ -1,37 +1,71 @@
-/* Aspecto (diseño y color de VBrain) y modo integrado. Se carga en <head> para que no parpadee. */
+/* Lo común a todas las pantallas. Se carga en <head> para que el modo integrado no parpadee. */
 (() => {
-  const A = window.VB_APPEARANCE;
   const html = document.documentElement;
   const q = new URLSearchParams(location.search);
-  const valid = (list, v) => list.some((x) => x.id === v);
-  const store = (k, v) => { try { localStorage.setItem(k, v); } catch (_) {} };
-  const read = (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } };
+  const LIGHT = ["cristal"]; // los diseños claros de VBrain; el resto son oscuros
 
-  // Dentro de VBrain (iframe o ?embed=1) la navegación la pone VBrain.
-  html.classList.toggle("embed", q.get("embed") === "1" || window.self !== window.top);
-
-  function apply(theme, accent) {
-    if (!valid(A.themes, theme)) theme = "noche";
-    if (!valid(A.accents, accent)) accent = "original";
-    const t = A.themes.find((x) => x.id === theme);
-    html.dataset.theme = theme;
-    html.dataset.accent = accent;
-    html.classList.toggle("dark", !t.light);
-    html.classList.toggle("light", !!t.light);
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", t.light ? "#f3f4fb" : "#07080d");
-    store("vb-theme", theme);
-    store("vb-accent", accent);
-    document.dispatchEvent(new CustomEvent("appearance", { detail: { theme, accent } }));
+  // Dentro de VBrain (iframe o ?embed=1), Nutri se pone clara u oscura con él; fuera, con el teléfono.
+  const embed = q.get("embed") === "1" || window.self !== window.top;
+  html.classList.toggle("embed", embed);
+  const store = window.sessionStorage;
+  function apply(theme) {
+    if (!theme) return;
+    try { store.setItem("tema", theme); } catch (_) {}
+    html.classList.toggle("light", LIGHT.includes(theme));
+    html.classList.toggle("dark", !LIGHT.includes(theme));
   }
-  apply(q.get("tema") ?? read("vb-theme"), q.get("color") ?? read("vb-accent"));
+  if (embed) { let saved = null; try { saved = store.getItem("tema"); } catch (_) {} apply(q.get("tema") ?? saved); }
+  window.addEventListener("message", (e) => { if (embed && e.data && e.data.type === "vb-appearance") apply(e.data.theme); });
 
-  // VBrain avisa por postMessage cuando cambias el aspecto con la app abierta.
-  window.addEventListener("message", (e) => {
-    if (e.data && e.data.type === "vb-appearance") apply(e.data.theme, e.data.accent);
-  });
-  // App instalable: el service worker solo hace falta fuera de VBrain y con https (o localhost).
-  if ("serviceWorker" in navigator && window.isSecureContext && !html.classList.contains("embed")) {
+  if ("serviceWorker" in navigator && window.isSecureContext && !embed) {
     window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
   }
-  window.NutriAppearance = { apply, current: () => ({ theme: html.dataset.theme, accent: html.dataset.accent }) };
+
+  let timer;
+  window.toast = (text, stay) => {
+    const t = document.getElementById("toast");
+    clearTimeout(timer);
+    t.textContent = text; t.hidden = !text;
+    if (text && !stay) timer = setTimeout(() => { t.hidden = true; }, 4000);
+  };
+
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) { if (e.target.matches("dialog")) e.target.close(); return; }
+    const d = b.dataset;
+    if (d.panel) { // pestañas: enseña su panel y esconde los de sus hermanas
+      b.parentElement.querySelectorAll("[data-panel]").forEach((o) => {
+        o.setAttribute("aria-pressed", String(o === b));
+        document.querySelector(o.dataset.panel).hidden = o !== b;
+      });
+    } else if (d.fold) { // una comida del día: abre la suya y cierra las demás
+      const open = b.getAttribute("aria-expanded") !== "true";
+      b.parentElement.querySelectorAll("[data-fold]").forEach((o) => {
+        const on = open && o === b;
+        o.setAttribute("aria-expanded", String(on));
+        document.querySelector(o.dataset.fold).hidden = !on;
+      });
+    } else if (d.step) { // − / + de gramos
+      const i = b.closest(".stepper").querySelector("input");
+      i.value = Math.max(0, Math.round((parseFloat(i.value.replace(",", ".")) || 0) + Number(d.step)));
+      i.dispatchEvent(new Event("change", { bubbles: true }));
+    } else if (d.fill) { const i = document.querySelector(d.fill); i.value = b.textContent; i.focus(); }
+    else if (d.dialog) document.querySelector(d.dialog).showModal();
+    else if ("close" in d) b.closest("dialog").close();
+    else if (d.point) {
+      const c = b.closest("[data-chart]");
+      c.querySelectorAll("circle").forEach((o, n) => o.classList.toggle("on", n === Number(d.point)));
+      c.parentElement.querySelector("[data-point-text]").textContent = b.getAttribute("aria-label");
+    } else if (d.bar) {
+      b.parentElement.querySelectorAll("[data-bar]").forEach((o) => o.setAttribute("aria-pressed", String(o === b)));
+      document.querySelector("[data-bar-text]").textContent = d.bar;
+    }
+  });
+
+  document.addEventListener("htmx:responseError", (e) => {
+    let text = "";
+    try { const detail = JSON.parse(e.detail.xhr.responseText).detail; if (typeof detail === "string") text = detail; } catch (_) {}
+    window.toast(text || "No se pudo guardar. Inténtalo otra vez.");
+  });
+  document.addEventListener("htmx:sendError", () => window.toast("Sin conexión con tu PC. Inténtalo otra vez."));
 })();

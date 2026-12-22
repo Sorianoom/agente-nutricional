@@ -1,25 +1,18 @@
 {% extends "base.html" %}
 {% from "_ui.html" import icon %}
-{% block title %}Lista de la compra · Nutri{% endblock %}
+{% block title %}Compra · Nutri{% endblock %}
 {% block head %}<script src="/static/compra.js?v={{ asset_v() }}" defer></script>{% endblock %}
-{% block body_class %}immersive{% endblock %}
 {% block content %}
 {{ body | safe }}
-
-<p id="cp-status" class="cp-status" role="status" hidden></p>
-
-<dialog id="cp-sheet" class="cp-dialog cp-sheet" aria-label="Detalle"><div id="cp-sheet-body"></div></dialog>
-
-<dialog id="cp-search" class="cp-dialog cp-search" aria-label="Buscar producto">
-  <div class="cp-search-bar">
-    <button type="button" class="cp-icon plain" data-close aria-label="Volver a la lista">{{ icon("back") }}</button>
-    <label class="cp-field">{{ icon("search") }}
-      <input id="cp-q" type="search" name="q" autocomplete="off" enterkeyhint="search" placeholder="Yogur griego, café…" aria-label="Buscar producto"
-             hx-get="/compra/buscar" hx-include="#cp-q-key" hx-target="#cp-results" hx-sync="this:replace"
-             hx-trigger="input changed delay:300ms, refresh">
-    </label>
+<dialog id="cp-sheet" class="sheet" aria-label="Detalle"><div id="cp-sheet-body"></div></dialog>
+<dialog id="cp-search" class="sheet tall" aria-label="Buscar producto">
+  <div class="line">
+    <label class="field grow"><span class="sr-only">Buscar producto</span>
+      <input id="cp-q" type="search" name="q" autocomplete="off" enterkeyhint="search" placeholder="Yogur griego, café…"
+             hx-get="/compra/buscar" hx-include="#cp-q-key" hx-target="#cp-results" hx-sync="this:replace" hx-trigger="input changed delay:300ms, refresh"></label>
     <input id="cp-q-key" type="hidden" name="key" value="">
+    <button type="button" class="icon-btn plain" data-close aria-label="Cerrar">{{ icon("x") }}</button>
   </div>
-  <div id="cp-results" class="cp-scroll"></div>
+  <div id="cp-results" class="stack tight"></div>
 </dialog>
 {% endblock %}

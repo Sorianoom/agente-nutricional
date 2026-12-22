@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Ajustes · Nutri{% endblock %}
+{% block content %}
+<header class="head"><h1 class="hero">Ajustes</h1><a class="btn soft" href="/">Listo</a></header>
+<div class="cols">
+<div class="stack">
+  <form class="stack" hx-post="/ajustes" hx-trigger="change, submit" hx-target="#objetivos" hx-swap="outerHTML">
+    <h2>Objetivo</h2>
+    <div class="seg" role="radiogroup" aria-label="Objetivo">
+      {% for value, label in goals.items() %}<label><input type="radio" name="current_goal" value="{{ value }}" required{% if (profile.current_goal if profile else "maintenance") == value %} checked{% endif %}><span>{{ label }}</span></label>{% endfor %}
+    </div>
+    {% include "_objetivos.html" %}
+    <h2>Sobre ti</h2>
+    <section class="card rows">
+      <label><span>Edad</span><input name="age" type="number" inputmode="numeric" min="10" max="110" required value="{{ profile.age if profile }}" placeholder="años"></label>
+      <label><span>Altura (cm)</span><input name="height_cm" type="number" inputmode="decimal" min="100" max="250" step="0.5" required value="{{ "%g" | format(profile.height_cm) if profile }}" placeholder="cm"></label>
+      <label><span>Sexo</span><select name="sex" required>{% for value, label in sexes.items() %}<option value="{{ value }}"{% if profile and profile.sex == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+      <label><span>Actividad</span><select name="activity_level" required>{% for value, label in activity_levels.items() %}<option value="{{ value }}"{% if (profile.activity_level if profile else "moderado") == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    </section>
+  </form>
+</div>
+<div class="stack"><h2>Gustos</h2>{% include "_gustos.html" %}</div>
+</div>
+{% endblock %}

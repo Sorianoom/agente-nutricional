@@ -1,81 +1,41 @@
-{% from "_ui.html" import icon, is_active, NAV with context %}
+{% from "_ui.html" import icon, NAV with context %}
 {% set path = request.url.path %}
+{% set current = namespace(index=-1) %}
+{% for n in NAV if path == n.href or (n.href != "/" and path.startswith(n.href)) %}{% set current.index = NAV.index(n) %}{% endfor %}
 <!doctype html>
-<html lang="es" data-theme="noche" data-accent="original" class="dark">
+<html lang="es">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#07080d">
+  <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/static/icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/static/icons/icon-180.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Nutri">
   <title>{% block title %}Nutri{% endblock %}</title>
-  <script src="/static/vb-themes.js?v={{ asset_v() }}"></script>
   <script src="/static/app.js?v={{ asset_v() }}"></script>
-  <script src="/static/jobs.js?v={{ asset_v() }}" defer></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/vb-theme.css?v={{ asset_v() }}">
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/app.css?v={{ asset_v() }}">
-  <script src="https://unpkg.com/htmx.org@2.0.4"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4"></script>
-  <script>
-    // Gráficas con los colores del tema activo.
-    if (window.Chart) {
-      const s = getComputedStyle(document.documentElement);
-      Chart.defaults.color = s.getPropertyValue("--color-mute").trim();
-      Chart.defaults.borderColor = s.getPropertyValue("--color-line").trim();
-      Chart.defaults.font.family = s.getPropertyValue("--font-sans").trim();
-    }
-  </script>
+  <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
+  <script src="/static/jobs.js?v={{ asset_v() }}" defer></script>
   {% block head %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
-  <div class="app-bg" aria-hidden="true"></div>
-
-  <aside class="sidebar glass-thick" aria-label="Navegación">
-    <a class="brand" href="/">
-      <span class="brand-logo">{{ icon("logo") }}</span>
-      <span class="wordmark"><span class="wordmark-text">NUTRI</span></span>
-    </a>
-    {% for n in NAV %}
-      {% if loop.index0 == 4 %}<div class="nav-sep"></div>{% endif %}
-      <a class="nav-link {{ is_active(path, n.href) }}" href="{{ n.href }}">{{ icon(n.icon) }}<span>{{ n.label }}</span></a>
-    {% endfor %}
-    <div class="sidebar-foot">
-      <a class="nav-link {{ is_active(path, '/mas') }}" href="/mas#apariencia">{{ icon("apariencia") }}<span>Apariencia</span></a>
-    </div>
-  </aside>
-
-  <header class="topbar">
-    <a class="brand" href="/">
-      <span class="brand-logo">{{ icon("logo") }}</span>
-      <span class="wordmark"><span class="wordmark-text">NUTRI</span></span>
-    </a>
-    <a class="icon-btn glass" href="/mas#apariencia" aria-label="Apariencia">{{ icon("apariencia") }}</a>
-  </header>
-
-  <nav class="subnav" aria-label="Secciones">
-    {% for n in NAV %}<a class="{{ is_active(path, n.href) }}" href="{{ n.href }}">{{ n.label }}</a>{% endfor %}
-  </nav>
-
   <main class="page">
     {% block content %}{% endblock %}
   </main>
-
-  <nav class="tabbar glass-thick" aria-label="Navegación">
-    {% for n in NAV if n.primary %}
-      {% if n.main %}
-        <a class="tab {{ is_active(path, n.href) }}" href="{{ n.href }}" aria-label="{{ n.label }}"><span class="tab-main">{{ icon(n.icon) }}</span></a>
-      {% else %}
-        <a class="tab {{ is_active(path, n.href) }}" href="{{ n.href }}">{{ icon(n.icon) }}<span>{{ n.label }}</span></a>
-      {% endif %}    {% endfor %}
-    <a class="tab {{ is_active(path, '/mas') }}" href="/mas">{{ icon("mas") }}<span>Más</span></a>
+  <nav class="nav" aria-label="Secciones">
+    {% if current.index >= 0 %}<span class="slide" style="--at: {{ current.index }}" aria-hidden="true"></span>{% endif %}
+    {% for n in NAV %}
+    <a href="{{ n.href }}"{% if loop.index0 == current.index %} aria-current="page"{% endif %}>{{ icon(n.icon) }}<span>{{ n.label }}</span></a>
+    {% endfor %}
   </nav>
+  <p id="toast" class="toast" role="status" hidden></p>
 </body>
 </html>

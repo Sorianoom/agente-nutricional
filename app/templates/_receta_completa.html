@@ -1,0 +1,5 @@
+<div class="full">
+  <ol class="steps">{% for s in full.steps %}<li>{{ s }}</li>{% endfor %}</ol>
+  {% if full.tips %}<h3>Trucos</h3><ul>{% for t in full.tips %}<li>{{ t }}</li>{% endfor %}</ul>{% endif %}
+  {% if full.storage %}<h3>Para guardar</h3><p>{{ full.storage }}</p>{% endif %}
+</div>

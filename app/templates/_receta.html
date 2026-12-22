@@ -1,0 +1,25 @@
+{# Cómo se hace un plato. big: los pasos grandes de «Hoy». named: enseña también el título (receta recién escrita). #}
+{% if dish.steps %}
+<div class="recipe">
+  {% if named %}<h3 class="dish-title">{{ dish.title }}</h3>{% endif %}
+  {% if big %}<div class="big-steps">{% for s in dish.steps %}<p class="lit">{{ s }}</p>{% endfor %}</div>
+  {% else %}<ol class="steps">{% for s in dish.steps %}<li>{{ s }}</li>{% endfor %}</ol>{% endif %}
+  {% if dish.extras %}<p class="mute">Además: {{ dish.extras | join(", ") }}</p>{% endif %}
+  {% if dish.full %}
+  <details><summary>Receta completa</summary>{% with full = dish.full %}{% include "_receta_completa.html" %}{% endwith %}</details>
+  {% else %}
+  <form hx-post="/receta/completa" hx-swap="outerHTML">
+    <input type="hidden" name="dish" value="{{ {"title": dish.title, "steps": dish.steps, "recipe_id": dish.recipe_id, "items": dish["items"]} | tojson | forceescape }}">
+    <button class="link">Receta completa</button>
+  </form>
+  {% endif %}
+</div>
+{% elif dish.source %}
+<form class="recipe" hx-post="/receta/comida" hx-swap="outerHTML">
+  <input type="hidden" name="version_id" value="{{ dish.source.version_id }}">
+  <input type="hidden" name="day_label" value="{{ dish.source.day_label }}">
+  <input type="hidden" name="meal" value="{{ dish.meal }}">
+  {% if big %}<input type="hidden" name="grande" value="1">{% endif %}
+  <button class="btn soft">Dame la receta</button>
+</form>
+{% endif %}

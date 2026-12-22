@@ -1,14 +1,14 @@
 {
   "name": "Nutri",
   "short_name": "Nutri",
-  "description": "Tu día de comidas, macros y evolución.",
+  "description": "Tu día de comidas, macros y progreso.",
   "lang": "es",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#0b0d12",
-  "theme_color": "#0b0d12",
+  "background_color": "#fafafa",
+  "theme_color": "#fafafa",
   "icons": [
     {
       "src": "/static/icons/icon-192.png",
@@ -31,8 +31,8 @@
   ],
   "shortcuts": [
     {
-      "name": "Registrar comida",
-      "url": "/#registrar",
+      "name": "Proponme platos",
+      "url": "/comer?ver=proponme",
       "icons": [
         {
           "src": "/static/icons/icon-192.png",

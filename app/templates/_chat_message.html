@@ -1,43 +1,33 @@
+{% from "_ui.html" import icon %}
 {% if m.role == 'user' %}
 <div class="msg user"><div class="bubble">{% if m.has_image %}<img class="photo" src="/chat/fotos/{{ m.id }}" alt="Foto de la comida" loading="lazy">{% endif %}{{ m.content }}</div></div>
 {% else %}
 <div class="msg assistant">
-  <div class="avatar" aria-hidden="true">N</div>
-  <div class="bubble">
-    {% if m.tools %}<p class="tools">{% for t in m.tools %}<span class="chip">{{ t }}</span>{% endfor %}</p>{% endif %}
-    <div class="md">{{ m.html | safe }}</div>
-    {% for a in m.actions %}
-    <div class="action-card" id="action-{{ a.id }}">
-      {% if a.type == 'taste' %}
-      <p class="action-title">Guardar en <strong>{{ a.label }}</strong>: {{ a.name }}</p>
+  {% if m.tools %}<p class="tools">{{ m.tools | join(" · ") }}</p>{% endif %}
+  <div class="bubble md">{{ m.html | safe }}</div>
+  {% for a in m.actions %}
+  <div class="card action" id="action-{{ a.id }}">
+    {% if a.type == 'taste' %}
+    <b>¿Guardo «{{ a.name }}» en {{ a.label }}?</b>
+    {% else %}
+    <b>{{ a.meal | capitalize }}</b>
+    {% for it in a["items"] %}
+    <div class="gram-row"><label for="a{{ a.id }}-{{ loop.index0 }}">{{ it.food }}<small>{% if it.unmatched %}sin datos{% else %}{{ it.kcal | whole }} kcal · {{ it.protein_g | whole }} g prot.{% endif %}</small></label>
       {% if a.status == 'pending' %}
-      <p class="action-hint">Lo tendrá en cuenta al proponerte platos, antojos y recetas.</p>
-      <form id="action-form-{{ a.id }}" class="action-buttons">
-        <button hx-post="/chat/acciones/{{ a.id }}/confirmar" hx-target="#action-{{ a.id }} .action-buttons" hx-swap="outerHTML">Guardar</button>
-        <button class="secondary" hx-post="/chat/acciones/{{ a.id }}/descartar" hx-target="#action-{{ a.id }} .action-buttons" hx-swap="outerHTML">Descartar</button>
-      </form>
-      {% elif a.status == 'done' %}<p class="action-status good">Guardado ✓</p>
-      {% else %}<p class="action-status">Descartado.</p>{% endif %}
-      {% else %}
-      <p class="action-title">Apuntar en <strong>{{ a.meal }}</strong></p>
-      <ul>
-        {% for it in a["items"] %}
-        <li><span>{{ it.food }} ·
-          {% if a.status == 'pending' %}<input class="grams" type="number" name="g{{ loop.index0 }}" form="action-form-{{ a.id }}" value="{{ "%.0f" | format(it.grams) }}" min="0" step="1" inputmode="numeric" aria-label="Gramos de {{ it.food }}"> g{% else %}{{ "%.0f" | format(it.grams) }} g{% endif %}</span>
-          <span class="num">{% if it.unmatched %}sin datos{% else %}{{ "%.0f" | format(it.kcal) }} kcal · P {{ "%.0f" | format(it.protein_g) }} · C {{ "%.0f" | format(it.carbs_g) }} · G {{ "%.0f" | format(it.fat_g) }}{% endif %}</span></li>
-        {% endfor %}
-      </ul>
-      {% if a.status == 'pending' %}
-      <p class="action-hint">Corrige los gramos si hace falta (0 lo quita) y confirma.</p>
-      <form id="action-form-{{ a.id }}" class="action-buttons">
-        <button hx-post="/chat/acciones/{{ a.id }}/confirmar" hx-include="#action-form-{{ a.id }}" hx-target="#action-{{ a.id }} .action-buttons" hx-swap="outerHTML">Confirmar</button>
-        <button class="secondary" hx-post="/chat/acciones/{{ a.id }}/descartar" hx-target="#action-{{ a.id }} .action-buttons" hx-swap="outerHTML">Descartar</button>
-      </form>
-      {% elif a.status == 'done' %}<p class="action-status good">Apuntado ✓</p>
-      {% else %}<p class="action-status">Descartado.</p>{% endif %}
-      {% endif %}
-    </div>
+      <div class="stepper"><button type="button" data-step="-10" aria-label="10 g menos de {{ it.food }}">{{ icon("minus") }}</button>
+        <span><input id="a{{ a.id }}-{{ loop.index0 }}" name="g{{ loop.index0 }}" form="action-form-{{ a.id }}" value="{{ "%.0f" | format(it.grams) }}" inputmode="numeric" autocomplete="off"> g</span>
+        <button type="button" data-step="10" aria-label="10 g más de {{ it.food }}">{{ icon("plus") }}</button></div>
+      {% else %}<span class="mute">{{ it.grams | whole }} g</span>{% endif %}</div>
     {% endfor %}
+    {% endif %}
+    {% if a.status == 'pending' %}
+    <form id="action-form-{{ a.id }}" class="two action-buttons">
+      <button type="button" class="btn soft" hx-post="/chat/acciones/{{ a.id }}/descartar" hx-target="closest .action-buttons" hx-swap="outerHTML">Descartar</button>
+      <button type="button" class="btn fill" hx-post="/chat/acciones/{{ a.id }}/confirmar" hx-include="#action-form-{{ a.id }}" hx-target="closest .action-buttons" hx-swap="outerHTML">{{ "Guardar" if a.type == 'taste' else "Apuntar" }}</button>
+    </form>
+    {% elif a.status == 'done' %}<p class="action-status good">{{ "Guardado" if a.type == 'taste' else "Apuntado" }} ✓</p>
+    {% else %}<p class="action-status">Descartado.</p>{% endif %}
   </div>
+  {% endfor %}
 </div>
 {% endif %}

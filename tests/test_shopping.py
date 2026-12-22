@@ -170,11 +170,12 @@ def test_packages_for():
     assert shopping.packages_for(0, {"package_size": 1, "size_format": "kg"}) == 0
 
 
-def test_add_day_from_generar_and_menu():
+def test_add_the_dishes_of_a_proposal():
     ids = _seed()
-    form = {f"meal_{m['meal_name']}_json": json.dumps(m) for m in _day(ids, 200, 80, 120)}
-    assert "Tu lista tiene 1 día" in client.post("/compra/dia", data=form).text
-    assert 'href="/compra"' in client.get("/mas").text
+    meals = [m | {"title": m["meal_name"]} for m in _day(ids, 200, 80, 120)]
+    state = {"day": "2026-12-22", "meals": meals}
+    assert "Ver la compra" in client.post("/compra/dia", data={"state": json.dumps(state)}).text
+    assert "arroz basmati" in _lines(shopping.build_list())
 
 
 def test_unavailable_default_is_replaced_and_plan_not_added_twice(monkeypatch):

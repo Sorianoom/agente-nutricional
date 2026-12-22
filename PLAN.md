@@ -5,7 +5,11 @@ Marca la casilla (`- [x]`) en el commit que lo termina. VBrain lee este fichero 
 
 Origen de los hitos: specs y planes de `docs/superpowers/` (subsistemas 1-4, jul 2026) y el plan para terminar
 la app (`docs/superpowers/specs/2026-12-10-terminar-app-design.md`, fases A-E). Decisiones en VBrain:
-`dec-20261210-3vri` (fases A-E) y `dec-20261214-we6p` (una interfaz con los tokens de VBrain, sola y como módulo).
+`dec-20261210-3vri` (fases A-E) y `dec-20261214-we6p` (una interfaz, sola y como módulo de VBrain).
+
+Las pruebas de M2-M4, M8-M10, M13-M15, M18 y M23 nombran pantallas de antes de M24, que las juntó: Registrar está
+en Nutri; Corregir, en «Hoy»; Generar dieta y Antojo, en «Comer»; Evolución y Medidas, en «Progreso»; Perfil,
+Macros y Gustos, en «Ajustes». Las direcciones antiguas llevan a la nueva. El cálculo de macros con IA se quitó.
 
 ## Hecho
 
@@ -35,3 +39,4 @@ la app (`docs/superpowers/specs/2026-12-10-terminar-app-design.md`, fases A-E). 
 - [ ] M21 · Fase E1, README en inglés: capturas de escritorio y móvil, arquitectura en mermaid, decisiones de diseño y cómo ejecutarlo — prueba: alguien de fuera clona el repo y arranca la demo siguiendo solo el README
 - [ ] M22 · Fase E2, GIF del chat y demo pública: GIF de Nutri usando herramientas y decisión de Mario sobre alojar la demo (datos ficticios, chat desactivado) o quedarse en capturas — prueba: el GIF está en el README y la demo elegida funciona sin llamar a Claude
 - [x] M23 · Gustos y recetas más claras: pantalla «Mis gustos» (no me gusta, alergias, me gusta), botón ✕ en cada ingrediente con «Cambiar este plato», Nutri propone guardar gustos con botón; los platos que usan algo prohibido se devuelven a Claude; medida casera (≈ 3 rebanadas), «en crudo» y «Además: ajo, sal…» — prueba: con «judías verdes» en No me gusta, 3 días generados seguidos no las llevan y el panel avisa si Claude las mete
+- [x] M24 · Rediseño y simplificación: aspecto propio, claro y oscuro (alimentos con volumen, animaciones al bajar), y de 12 pantallas a 5 (Hoy, Comer, Nutri, Compra, Progreso) más Ajustes; «Lo he comido» apunta el plato previsto, «Proponme» completa solo lo que falta del día; fuera el cálculo de macros con IA, la gráfica de planes y los tokens de VBrain — prueba: en la demo se recorre un día entero (apuntar el plato previsto, corregir gramos, proponer la cena con un antojo, apuntar por el chat, cerrar el día y tachar un pasillo) sin errores, en móvil, ordenador, oscuro e integrada

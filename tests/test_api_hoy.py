@@ -1,7 +1,8 @@
 from fastapi.testclient import TestClient
 
 from app.db import get_connection
-from app.main import add_ad_hoc_meal, app
+from app.diary import add_food
+from app.main import app
 
 client = TestClient(app)
 
@@ -25,7 +26,7 @@ def test_api_hoy_gives_eaten_target_and_logged_meals():
             "INSERT INTO foods (mercadona_product_id, name, kcal_100g, protein_100g, carbs_100g, fat_100g) "
             "VALUES ('t-pan', 'Pan', 250, 9, 48, 3)"
         )
-    add_ad_hoc_meal("Pan", 100, "desayuno")
+    add_food("Pan", 100, "desayuno")
 
     body = client.get("/api/hoy").json()
     assert body["eaten"]["kcal"] == 250 and body["meals_logged"] == ["desayuno"]

@@ -1,20 +1,20 @@
 {# Panel «Días»: encender, apagar o quitar los días que cubre la lista. #}
 {% from "_ui.html" import icon %}
-<div class="cp-product">
-  <div class="cp-sheet-title"><h2>Días en la lista</h2><button type="button" class="cp-icon plain" data-close aria-label="Cerrar">{{ icon("close") }}</button></div>
-  <p class="cp-help">Al apagar un día se recalculan los paquetes.</p>
+<div class="stack">
+  <div class="line"><h2>Días en la lista</h2><button type="button" class="icon-btn plain" data-close aria-label="Cerrar">{{ icon("x") }}</button></div>
+  <p class="mute">Al apagar un día se recalculan los paquetes.</p>
   <ul class="cp-rows">
     {% for d in days %}
     <li class="cp-day">
       <button type="button" id="dia-{{ d.id }}" class="cp-switch" role="switch" aria-checked="{{ 'true' if d.active else 'false' }}"
               hx-post="/compra/{{ d.id }}/activar" hx-vals='{"active": {{ "false" if d.active else "true" }}}' hx-target="#compra" hx-swap="outerHTML">
         <span><b>{{ d.title }}</b><small>{{ d.detail }}</small></span><i></i></button>
-      {% if not d.plan %}<button type="button" class="cp-icon plain" aria-label="Quitar este día" hx-post="/compra/{{ d.id }}/quitar" hx-target="#compra" hx-swap="outerHTML">{{ icon("close") }}</button>{% endif %}
+      {% if not d.plan %}<button type="button" class="icon-btn plain" aria-label="Quitar este día" hx-post="/compra/{{ d.id }}/quitar" hx-target="#compra" hx-swap="outerHTML">{{ icon("x") }}</button>{% endif %}
     </li>
     {% endfor %}
   </ul>
-  {% if days | selectattr("plan") | list | length < 7 %}<button type="button" class="cp-soft" hx-post="/compra/plan" hx-target="#compra" hx-swap="outerHTML">Añadir la semana del plan</button>{% endif %}
-  <div class="cp-two"><a class="cp-soft" href="/generar-dieta">Generar otro día</a>
-    <button type="button" class="cp-soft" data-then="close" hx-post="/compra/vaciar" hx-target="#compra" hx-swap="outerHTML" hx-confirm="¿Vaciar la lista de la compra? Tus productos elegidos se recuerdan.">Vaciar la lista</button></div>
-  <div class="cp-days-foot"><p><b>{{ eur(shop.total) }}</b><small>{{ shop.count }} productos</small></p><button type="button" class="cp-primary" data-close>Listo</button></div>
+  {% if days | selectattr("plan") | list | length < 7 %}<button type="button" class="btn soft" hx-post="/compra/plan" hx-target="#compra" hx-swap="outerHTML">Añadir la semana del plan</button>{% endif %}
+  <div class="two"><a class="btn soft" href="/comer?ver=proponme">Proponme platos</a>
+    <button type="button" class="btn soft" data-then="close" hx-post="/compra/vaciar" hx-target="#compra" hx-swap="outerHTML" hx-confirm="¿Vaciar la lista de la compra? Tus productos elegidos se recuerdan.">Vaciar la lista</button></div>
+  <div class="cp-days-foot"><p><b>{{ eur(shop.total) }}</b><small>{{ shop.count }} productos</small></p><button type="button" class="btn fill" data-close>Listo</button></div>
 </div>

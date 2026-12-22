@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% from "_ui.html" import head %}
+{% block title %}Progreso · Nutri{% endblock %}
+{% block content %}
+{{ head("Progreso") }}
+<div class="cols">
+<div class="stack">
+  <div class="seg" role="group" aria-label="Medida">
+    {% for name, chart in charts %}<button type="button" data-panel="#chart-{{ loop.index }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ name }}</button>{% endfor %}
+  </div>
+  {% for name, chart in charts %}
+  <section id="chart-{{ loop.index }}" class="panel"{% if not loop.first %} hidden{% endif %}>
+    {% if chart %}
+    <div><p class="figure">{{ chart.last }} <small>{{ chart.unit }}</small></p><p class="mute">{{ chart.change }}</p></div>
+    <div class="chart" data-chart>
+      <svg viewBox="0 0 318 150" role="img" aria-label="{{ name }}: {{ chart.last }} {{ chart.unit }}, {{ chart.change }}">
+        <path class="draw" pathLength="1" d="{{ chart.line }}"/>
+        {% for p in chart.points %}<circle cx="{{ p.x }}" cy="{{ p.y }}" r="4"{% if loop.last %} class="on"{% endif %}/>{% endfor %}
+      </svg>
+      {% for p in chart.points %}<button type="button" data-point="{{ loop.index0 }}" style="left: {{ p.left }}%; width: {{ p.width }}%" aria-label="{{ p.text }}"></button>{% endfor %}
+    </div>
+    <div class="line small"><span class="mute">{{ chart.first_label }}</span><span data-point-text>{{ chart.points[-1].text }}</span></div>
+    {% else %}<p class="mute">Todavía no hay medidas. Añade la primera.</p>{% endif %}
+  </section>
+  {% endfor %}
+  <details class="card add">
+    <summary>Añadir medida</summary>
+    <form method="post" action="/progreso/medida" class="stack tight">
+      <div class="two">
+        <label class="field">Peso (kg)<input name="weight_kg" inputmode="decimal" required autocomplete="off"></label>
+        <label class="field">Grasa (%)<input name="body_fat_pct" inputmode="decimal" required autocomplete="off"></label>
+      </div>
+      <label class="field">Fecha<input type="date" name="measured_on" value="{{ today }}" max="{{ today }}" required></label>
+      <button class="btn fill">Guardar medida</button>
+    </form>
+  </details>
+</div>
+<section class="stack tight">
+  <h2>Calorías por semana</h2>
+  {% if any_week %}
+  <div class="bars" data-bars>
+    {% if target_height %}<span class="goal" style="bottom: {{ target_height }}%" aria-hidden="true"></span>{% endif %}
+    {% for w in weekly %}
+    {% set text = w.when ~ ": " ~ ((w.kcal | whole) ~ " kcal de media en " ~ w.days ~ (" día" if w.days == 1 else " días") if w.days else "sin apuntar") %}
+    <button type="button" data-bar="{{ text }}" aria-label="{{ text }}"{% if loop.last %} aria-pressed="true"{% endif %}><i class="grow-bar" style="height: {{ w.height }}%"></i></button>
+    {% endfor %}
+  </div>
+  {% set last = weekly[-1] %}
+  <p class="mute" data-bar-text aria-live="polite">{{ last.when }}: {% if last.days %}{{ last.kcal | whole }} kcal de media en {{ last.days }} {{ "día" if last.days == 1 else "días" }}{% else %}sin apuntar{% endif %}</p>
+  {% if target_kcal %}<p class="mute">La línea es tu objetivo: {{ target_kcal | whole }} kcal al día.</p>{% endif %}
+  {% else %}<p class="mute">Cuando apuntes lo que comes, aquí verás la media de cada semana.</p>{% endif %}
+</section>
+</div>
+{% endblock %}

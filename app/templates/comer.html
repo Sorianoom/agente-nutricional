@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "_ui.html" import head %}
+{% block title %}Comer · Nutri{% endblock %}
+{% block content %}
+{{ head("Comer") }}
+{% if week %}
+<div class="seg" role="group" aria-label="Qué ver">
+  <button type="button" data-panel="#plan" aria-pressed="{{ 'false' if proposing else 'true' }}">Mi plan</button>
+  <button type="button" data-panel="#proponme" aria-pressed="{{ 'true' if proposing else 'false' }}">Proponme</button>
+</div>
+<section id="plan" class="stack"{% if proposing %} hidden{% endif %}>
+  <div class="weekdays" role="group" aria-label="Día">
+    {% for d in week %}<button type="button" data-panel="#dia-{{ d.number }}" aria-label="{{ d.name }}" aria-pressed="{{ 'true' if d.number == today_number else 'false' }}">{{ d.letter }}</button>{% endfor %}
+  </div>
+  {% for d in week %}
+  <div id="dia-{{ d.number }}" class="stack tight"{% if d.number != today_number %} hidden{% endif %}>
+    <div class="line"><h2>{{ d.name }}</h2>{% if d.meals %}<span class="mute">{{ d.totals.kcal | whole }} kcal · {{ d.totals.protein_g | whole }} g de proteína</span>{% endif %}</div>
+    {% if d.number == today_number and replaced %}
+    <div class="notice line"><span>Hoy tienes puesta una propuesta en lugar de este plan.</span>
+      <button type="button" class="link" hx-post="/comer/plan">Volver al plan</button></div>
+    {% endif %}
+    {% if d.meals %}<section class="card dishes">{% for dish in d.meals.values() %}<div class="row-block">{% include "_plato.html" %}</div>{% endfor %}</section>
+    {% else %}<p class="mute">El plan no tiene nada para este día.</p>{% endif %}
+  </div>
+  {% endfor %}
+  <button type="button" class="btn soft" hx-post="/compra/plan" hx-vals='{"desde": "comer"}' hx-swap="none">Añadir la semana a la compra</button>
+</section>
+{% endif %}
+<section id="proponme" class="stack"{% if not proposing %} hidden{% endif %}>
+  {% if ready %}
+  <form class="stack" data-job="/comer/proponer" data-target="#propuesta" data-title="Preparando tus platos">
+    <label class="field">¿Te apetece algo?
+      <input name="antojo" id="antojo" maxlength="200" autocomplete="off" placeholder="Opcional: pizza, 30 g de chocolate…">
+    </label>
+    <div class="chips">{% for c in ("Pizza", "30 g de chocolate negro", "Algo rápido") %}<button type="button" class="chip" data-fill="#antojo">{{ c }}</button>{% endfor %}</div>
+    <div class="seg" role="radiogroup" aria-label="Para cuándo">
+      <label><input type="radio" name="dia" value="hoy"{% if pending %} checked{% else %} disabled{% endif %}><span>Hoy</span></label>
+      <label><input type="radio" name="dia" value="manana"{% if not pending %} checked{% endif %}><span>Mañana</span></label>
+    </div>
+    <p class="mute">Cuenta con lo que ya has comido y con tus gustos.{% if pending %} Hoy falta: {{ pending | join(", ") }}.{% endif %}</p>
+    <button type="submit" class="btn fill">Proponer platos</button>
+  </form>
+  <div id="propuesta"></div>
+  {% else %}
+  <p class="notice">Para proponerte platos necesito <a href="/ajustes">tus datos</a> y <a href="/progreso">una medida</a>.</p>
+  {% endif %}
+</section>
+{% endblock %}

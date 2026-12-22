@@ -67,55 +67,55 @@ FOODS = [
     ("Helado de vainilla", "Helados", 207, 3.5, 24.0, 11.0),
 ]
 
-# What a package looks like in the shopping list: price in euros, size, unit, packaging, drawing
+# What a package looks like in the shopping list: price in euros, size, unit, packaging
 PACKAGES = {
-    "Copos de avena": (1.35, 0.5, "kg", "Paquete", "bag"),
-    "Pan integral": (1.6, 0.46, "kg", "Paquete", "bread"),
-    "Arroz basmati": (2.2, 1, "kg", "Paquete", "bag"),
-    "Pasta integral": (1.25, 0.5, "kg", "Paquete", "bag"),
-    "Patata": (2.4, 2, "kg", "Malla", "potato"),
-    "Boniato": (1.9, 1, "kg", "Malla", "potato"),
-    "Pechuga de pollo": (4.3, 0.6, "kg", "Bandeja", "meat"),
-    "Pechuga de pavo": (3.9, 0.4, "kg", "Bandeja", "meat"),
-    "Ternera magra": (5.8, 0.35, "kg", "Bandeja", "meat"),
-    "Lomo de cerdo": (3.6, 0.5, "kg", "Bandeja", "meat"),
-    "Salmón": (7.9, 0.35, "kg", "Bandeja", "fish"),
-    "Merluza": (5.4, 0.4, "kg", "Bandeja", "fish"),
-    "Atún al natural": (2.7, 0.24, "kg", "Pack-3", "can"),
-    "Huevo": (2.6, 12, "ud", "Docena", "egg"),
-    "Claras de huevo": (2.1, 0.5, "kg", "Botella", "bottle"),
-    "Yogur natural proteico": (1.7, 0.48, "kg", "Pack-4", "yogurt"),
-    "Queso fresco batido 0%": (1.35, 0.5, "kg", "Tarrina", "tub"),
-    "Leche semidesnatada": (0.95, 1, "l", "Brik", "milk"),
-    "Queso curado": (4.2, 0.25, "kg", "Cuña", "cheese"),
-    "Plátano": (1.8, 1, "kg", "Bolsa", "banana"),
-    "Manzana": (2.1, 1, "kg", "Bolsa", "apple"),
-    "Fresas": (2.9, 0.5, "kg", "Tarrina", "tomato"),
-    "Arándanos": (2.3, 0.225, "kg", "Tarrina", "tub"),
-    "Kiwi": (2.5, 0.6, "kg", "Bandeja", "kiwi"),
-    "Brócoli": (1.2, 0.45, "kg", "Pieza", "broccoli"),
-    "Espinacas": (1.3, 0.3, "kg", "Bolsa", "leaf"),
-    "Calabacín": (0.8, 0.4, "kg", "Pieza", "zucchini"),
-    "Tomate": (1.7, 0.75, "kg", "Bandeja", "tomato"),
-    "Lechuga": (0.95, 0.3, "kg", "Pieza", "leaf"),
-    "Pimiento rojo": (1.4, 0.5, "kg", "Bolsa", "pepper"),
-    "Garbanzos cocidos": (0.85, 0.4, "kg", "Bote", "jar"),
-    "Lentejas cocidas": (0.85, 0.4, "kg", "Bote", "jar"),
-    "Aceite de oliva virgen extra": (4.9, 1, "l", "Botella", "bottle"),
-    "Aguacate": (1.2, 0.2, "kg", "Pieza", "avocado"),
-    "Nueces": (2.6, 0.2, "kg", "Bolsa", "bag"),
-    "Almendras": (2.4, 0.2, "kg", "Bolsa", "bag"),
-    "Crema de cacahuete": (2.9, 0.35, "kg", "Bote", "jar"),
-    "Chocolate negro 85%": (1.5, 0.1, "kg", "Tableta", "bread"),
-    "Tortitas de arroz": (1.1, 0.13, "kg", "Paquete", "bread"),
-    "Jamón serrano": (2.8, 0.12, "kg", "Paquete", "ham"),
-    "Hummus": (1.3, 0.24, "kg", "Tarrina", "tub"),
-    "Pizza margarita": (2.7, 0.4, "kg", "Caja", "cheese"),
-    "Hamburguesa de ternera": (3.2, 0.36, "kg", "Bandeja", "meat"),
-    "Helado de vainilla": (2.4, 1, "l", "Tarrina", "tub"),
+    "Copos de avena": (1.35, 0.5, "kg", "Paquete"),
+    "Pan integral": (1.6, 0.46, "kg", "Paquete"),
+    "Arroz basmati": (2.2, 1, "kg", "Paquete"),
+    "Pasta integral": (1.25, 0.5, "kg", "Paquete"),
+    "Patata": (2.4, 2, "kg", "Malla"),
+    "Boniato": (1.9, 1, "kg", "Malla"),
+    "Pechuga de pollo": (4.3, 0.6, "kg", "Bandeja"),
+    "Pechuga de pavo": (3.9, 0.4, "kg", "Bandeja"),
+    "Ternera magra": (5.8, 0.35, "kg", "Bandeja"),
+    "Lomo de cerdo": (3.6, 0.5, "kg", "Bandeja"),
+    "Salmón": (7.9, 0.35, "kg", "Bandeja"),
+    "Merluza": (5.4, 0.4, "kg", "Bandeja"),
+    "Atún al natural": (2.7, 0.24, "kg", "Pack-3"),
+    "Huevo": (2.6, 12, "ud", "Docena"),
+    "Claras de huevo": (2.1, 0.5, "kg", "Botella"),
+    "Yogur natural proteico": (1.7, 0.48, "kg", "Pack-4"),
+    "Queso fresco batido 0%": (1.35, 0.5, "kg", "Tarrina"),
+    "Leche semidesnatada": (0.95, 1, "l", "Brik"),
+    "Queso curado": (4.2, 0.25, "kg", "Cuña"),
+    "Plátano": (1.8, 1, "kg", "Bolsa"),
+    "Manzana": (2.1, 1, "kg", "Bolsa"),
+    "Fresas": (2.9, 0.5, "kg", "Tarrina"),
+    "Arándanos": (2.3, 0.225, "kg", "Tarrina"),
+    "Kiwi": (2.5, 0.6, "kg", "Bandeja"),
+    "Brócoli": (1.2, 0.45, "kg", "Pieza"),
+    "Espinacas": (1.3, 0.3, "kg", "Bolsa"),
+    "Calabacín": (0.8, 0.4, "kg", "Pieza"),
+    "Tomate": (1.7, 0.75, "kg", "Bandeja"),
+    "Lechuga": (0.95, 0.3, "kg", "Pieza"),
+    "Pimiento rojo": (1.4, 0.5, "kg", "Bolsa"),
+    "Garbanzos cocidos": (0.85, 0.4, "kg", "Bote"),
+    "Lentejas cocidas": (0.85, 0.4, "kg", "Bote"),
+    "Aceite de oliva virgen extra": (4.9, 1, "l", "Botella"),
+    "Aguacate": (1.2, 0.2, "kg", "Pieza"),
+    "Nueces": (2.6, 0.2, "kg", "Bolsa"),
+    "Almendras": (2.4, 0.2, "kg", "Bolsa"),
+    "Crema de cacahuete": (2.9, 0.35, "kg", "Bote"),
+    "Chocolate negro 85%": (1.5, 0.1, "kg", "Tableta"),
+    "Tortitas de arroz": (1.1, 0.13, "kg", "Paquete"),
+    "Jamón serrano": (2.8, 0.12, "kg", "Paquete"),
+    "Hummus": (1.3, 0.24, "kg", "Tarrina"),
+    "Pizza margarita": (2.7, 0.4, "kg", "Caja"),
+    "Hamburguesa de ternera": (3.2, 0.36, "kg", "Bandeja"),
+    "Helado de vainilla": (2.4, 1, "l", "Tarrina"),
 }
 
-# meal -> list of (food, grams) options; the eaten days pick one per meal
+# meal -> list of (food, grams) options; the plan and the eaten days pick one per meal
 MEALS = {
     "desayuno": [
         [("Copos de avena", 60), ("Yogur natural proteico", 200), ("Arándanos", 80)],
@@ -141,7 +141,7 @@ MEALS = {
     "merienda": [
         [("Yogur natural proteico", 200), ("Nueces", 20)],
         [("Tortitas de arroz", 30), ("Crema de cacahuete", 20), ("Manzana", 150)],
-        [("Pan integral", 50), ("Jamón serrano", 40), ("Kiwi", 100)],
+        [("Jamón serrano", 40), ("Pan integral", 50), ("Kiwi", 100)],
     ],
     "cena": [
         [("Salmón", 150), ("Boniato", 200), ("Calabacín", 150)],
@@ -149,6 +149,96 @@ MEALS = {
         [("Pechuga de pavo", 160), ("Garbanzos cocidos", 150), ("Espinacas", 100), ("Aguacate", 50)],
         [("Huevo", 120), ("Claras de huevo", 150), ("Pan integral", 60), ("Tomate", 80)],
     ],
+}
+# first food of an option -> how the plan cooks it: title, minutes, steps
+RECIPES = {
+    "Jamón serrano": (
+        "Tosta de jamón con kiwi",
+        5,
+        ["Tuesta el pan.", "Pon el jamón encima.", "De postre, el kiwi."],
+    ),
+    "Copos de avena": (
+        "Avena con yogur y arándanos",
+        5,
+        ["Mezcla la avena con el yogur.", "Deja que repose 5 minutos.", "Pon los arándanos por encima."],
+    ),
+    "Pan integral": (
+        "Tostadas con huevo y tomate",
+        10,
+        [
+            "Tuesta el pan.",
+            "Cuaja los huevos en la sartén con unas gotas de aceite.",
+            "Monta la tostada con el tomate en rodajas.",
+        ],
+    ),
+    "Queso fresco batido 0%": (
+        "Bol de queso batido con plátano",
+        5,
+        ["Sirve el queso batido en un bol.", "Añade la avena y el plátano en rodajas."],
+    ),
+    "Arroz basmati": (
+        "Arroz con pollo y brócoli",
+        25,
+        [
+            "Cuece el arroz 12 minutos.",
+            "Dora el pollo a tiras con el aceite.",
+            "Añade el brócoli y tapa 5 minutos.",
+            "Junta todo y sirve.",
+        ],
+    ),
+    "Pasta integral": (
+        "Pasta con atún y tomate",
+        15,
+        ["Cuece la pasta.", "Saltea el tomate con el aceite.", "Añade el atún y mezcla con la pasta."],
+    ),
+    "Lentejas cocidas": (
+        "Lentejas con ternera y pimiento",
+        20,
+        ["Sofríe el pimiento.", "Dora la ternera a dados.", "Añade las lentejas y calienta 5 minutos."],
+    ),
+    "Patata": (
+        "Lomo con patata y espinacas",
+        25,
+        [
+            "Asa la patata a 200 °C, 20 minutos.",
+            "Haz el lomo a la plancha.",
+            "Saltea las espinacas con el aceite.",
+        ],
+    ),
+    "Yogur natural proteico": ("Yogur con nueces", 2, ["Sirve el yogur.", "Pica las nueces por encima."]),
+    "Tortitas de arroz": (
+        "Tortitas con crema de cacahuete",
+        3,
+        ["Unta la crema en las tortitas.", "Acompaña con la manzana en gajos."],
+    ),
+    "Salmón": (
+        "Salmón al horno con boniato",
+        25,
+        [
+            "Asa el boniato y el calabacín a 200 °C, 15 minutos.",
+            "Pon el salmón encima.",
+            "Hornea 10 minutos más.",
+        ],
+    ),
+    "Merluza": (
+        "Merluza al horno con patata",
+        30,
+        [
+            "Asa la patata en láminas a 200 °C, 20 minutos.",
+            "Pon la merluza encima con el aceite.",
+            "Hornea 10 minutos y sirve con la lechuga.",
+        ],
+    ),
+    "Pechuga de pavo": (
+        "Pavo con garbanzos y espinacas",
+        15,
+        ["Dora el pavo a dados.", "Añade los garbanzos y las espinacas.", "Sirve con el aguacate."],
+    ),
+    "Huevo": (
+        "Revuelto con pan y tomate",
+        10,
+        ["Bate los huevos con las claras.", "Cuaja a fuego suave.", "Sirve con el pan tostado y el tomate."],
+    ),
 }
 OFF_PLAN = [("Pizza margarita", 300), ("Hamburguesa de ternera", 200), ("Helado de vainilla", 150)]
 
@@ -167,12 +257,11 @@ def reset(cur: psycopg.Cursor) -> None:
 def insert_foods(cur: psycopg.Cursor) -> dict[str, int]:
     ids = {}
     for n, (name, category, kcal, protein, carbs, fat) in enumerate(FOODS, 1):
-        price, size, unit, packaging, icon = PACKAGES[name]
-        drawing = f"/static/demo/{icon}.svg"
+        price, size, unit, packaging = PACKAGES[name]
         cur.execute(
             "INSERT INTO foods (mercadona_product_id, name, category, kcal_100g, protein_100g, carbs_100g, "
-            "fat_100g, price, package_size, size_format, packaging, thumbnail) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
+            "fat_100g, price, package_size, size_format, packaging) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
             (
                 f"demo-{n:03d}",
                 name,
@@ -185,7 +274,6 @@ def insert_foods(cur: psycopg.Cursor) -> dict[str, int]:
                 size,
                 unit,
                 packaging,
-                drawing,
             ),
         )
         ids[name] = cur.fetchone()[0]
@@ -212,7 +300,7 @@ def insert_body_metrics(cur: psycopg.Cursor, today: date, rng: random.Random) ->
 
 def insert_version(
     cur: psycopg.Cursor, source: str, start: date, end: date, days: dict[str, list], foods: dict[str, int]
-) -> None:
+) -> int:
     cur.execute(
         "INSERT INTO diet_versions (source_pdf_filename, valid_from, valid_to) "
         "VALUES (%s, %s, %s) RETURNING id",
@@ -227,16 +315,17 @@ def insert_version(
                     "quantity_grams, matched_food_id) VALUES (%s, %s, %s, %s, %s, %s)",
                     (version, day_label, meal_name, food, grams, foods[food]),
                 )
+    return version
 
 
 def insert_diets(cur: psycopg.Cursor, today: date, foods: dict[str, int], rng: random.Random) -> None:
     start = today - timedelta(weeks=WEEKS)
-    # The nutritionist's two plans: three day variants each, covering the weeks before the app.
-    for n, (begin, end) in enumerate([(0, 5), (5, 9)], 1):
+    # The nutritionist's two plans, a week each (Dia 1 = Monday). The second one is in force today.
+    for n, (begin, end) in enumerate([(0, 6), (6, WEEKS + 4)], 1):
         days = {
-            f"dia {d}": [(meal, rng.choice(options)) for meal, options in MEALS.items()] for d in range(1, 4)
+            f"Dia {d}": [(meal, rng.choice(options)) for meal, options in MEALS.items()] for d in range(1, 8)
         }
-        insert_version(
+        version = insert_version(
             cur,
             f"demo_dieta_nutricionista_v{n}.pdf",
             start + timedelta(weeks=begin),
@@ -244,6 +333,18 @@ def insert_diets(cur: psycopg.Cursor, today: date, foods: dict[str, int], rng: r
             days,
             foods,
         )
+        for day_label, meals in days.items():
+            for meal_name, items in meals:
+                title, minutes, steps = RECIPES[items[0][0]]
+                cur.execute(
+                    "INSERT INTO recipes (title, minutes, steps) VALUES (%s, %s, %s) RETURNING id",
+                    (title, minutes, json.dumps(steps)),
+                )
+                cur.execute(
+                    "INSERT INTO meal_recipes (diet_version_id, day_label, meal_name, recipe_id) "
+                    "VALUES (%s, %s, %s, %s)",
+                    (version, day_label, meal_name, cur.fetchone()[0]),
+                )
     # Days eaten with the app: four meals, a few off-plan extras, today only breakfast and lunch.
     for back in range(EATEN_DAYS, -1, -1):
         day = today - timedelta(days=back)

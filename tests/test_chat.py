@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 from app import chat, nutri_tools
 from app.db import get_connection
+from app.diary import eaten_on
 from app.main import app
 
 client = TestClient(app)
@@ -75,10 +76,10 @@ def test_proposed_meal_is_only_written_after_confirmation():
     action = nutri_tools.propose_meal(session, "desayuno", [{"food": "avena", "grams": 60}])
     assert action["pending_confirmation"] is True
     assert action["items"][0]["food"] == "Copos de avena"
-    assert nutri_tools.eaten_on(date.today())["items"] == []
+    assert eaten_on(date.today())["items"] == []
 
     assert nutri_tools.confirm_action(action["action_id"])["meal"] == "desayuno"
-    assert len(nutri_tools.eaten_on(date.today())["items"]) == 1
+    assert len(eaten_on(date.today())["items"]) == 1
     assert nutri_tools.confirm_action(action["action_id"]) is None  # never twice
 
 
@@ -100,7 +101,7 @@ def test_chat_redirects_to_a_session_and_renders_it():
     assert response.status_code == 303
     page = client.get(response.headers["location"])
     assert page.status_code == 200
-    assert "Hola, soy Nutri" in page.text
+    assert "¿Qué has comido?" in page.text
 
 
 def test_message_streams_reply_and_stores_both_sides(monkeypatch):
@@ -122,7 +123,7 @@ def test_message_streams_reply_and_stores_both_sides(monkeypatch):
 
     assert [e["type"] for e in events] == ["tool", "delta", "delta", "done"]
     assert events[0]["label"] == "Preparando el registro"
-    assert "Confirmar" in events[-1]["html"]
+    assert "Apuntar</button>" in events[-1]["html"]
     stored = chat.messages_of(session)
     assert [m["role"] for m in stored] == ["user", "assistant"]
     assert stored[1]["actions"][0]["status"] == "pending"
@@ -177,7 +178,9 @@ def test_plan_tool_gives_todays_nutritionist_meals_with_grams():
             (version_id, label),
         )
     plan = nutri_tools.plan_today()
-    assert plan["comidas"] == {"cena": [{"alimento": "Merluza", "gramos": 180.0}]}
+    assert plan["comidas"] == {
+        "cena": {"plato": "Merluza", "alimentos": [{"alimento": "Merluza", "gramos": 180.0}]}
+    }
     assert "mcp__nutri__plan_de_hoy" in nutri_tools.tool_names() or any(
         n.endswith("__plan_de_hoy") for n in nutri_tools.tool_names()
     )
@@ -256,7 +259,7 @@ def test_grams_can_be_corrected_before_confirming():
     )
     response = client.post(f"/chat/acciones/{action['action_id']}/confirmar", data={"g0": "0", "g1": "90"})
     assert "Apuntado en comida" in response.text
-    items = nutri_tools.eaten_on(date.today())["items"]
+    items = eaten_on(date.today())["items"]
     assert [(i["food"], i["grams"]) for i in items] == [("Arroz basmati", 90.0)]
 
 

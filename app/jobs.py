@@ -1,4 +1,4 @@
-"""Long tasks (Generar dieta, Antojo, Cambiar comida) run in a thread and report their steps.
+"""Long tasks («Proponme», «Otro plato») run in a thread and report their steps.
 
 The page starts a job and listens to /trabajos/{id} (server-sent events): each step Claude or the
 app takes shows up live, and the result HTML arrives at the end. Jobs live in memory; they are
@@ -59,8 +59,8 @@ def start(work: Callable[[Job], str]) -> Job:
         except Exception as error:  # noqa: BLE001 - the page must always get an ending
             job.step("Algo ha fallado", str(error)[:300], level="warn")
             html = (
-                '<div class="card"><p><span class="badge bad">No se pudo terminar</span> '
-                "Claude no respondió a tiempo o hubo un error. Prueba otra vez en un rato.</p></div>"
+                '<p class="notice">No se pudo terminar: Claude no respondió a tiempo o hubo un error. '
+                "Prueba otra vez en un rato.</p>"
             )
         job.finish(html)
 
@@ -98,7 +98,7 @@ async def job_events(job_id: str):
     if job is None:
         gone = {
             "type": "done",
-            "html": '<div class="card"><p>Ese cálculo ya no está. Vuelve a lanzarlo.</p></div>',
+            "html": '<p class="notice">Ese cálculo ya no está. Vuelve a lanzarlo.</p>',
         }
         return StreamingResponse(
             iter([f"data: {json.dumps(gone, ensure_ascii=False)}\n\n"]), media_type="text/event-stream"

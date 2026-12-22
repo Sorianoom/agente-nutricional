@@ -1,22 +1,17 @@
 <!doctype html>
-<html lang="es" data-theme="noche" data-accent="original" class="dark">
+<html lang="es">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Sin conexión · Nutri</title>
-  <script src="/static/vb-themes.js"></script>
-  <script src="/static/app.js"></script>
-  <link rel="stylesheet" href="/static/vb-theme.css">
   <link rel="stylesheet" href="/static/app.css">
 </head>
-<body class="app-bg">
+<body>
   <main class="page">
-    <div class="card">
-      <h1>Sin conexión</h1>
-      <p class="muted">Nutri necesita llegar a tu PC (por Tailscale) para leer y apuntar tus comidas.
-        Comprueba que el PC está encendido y que Tailscale está conectado en el teléfono.</p>
-      <button onclick="location.reload()">Reintentar</button>
-    </div>
+    <h1>Sin conexión</h1>
+    <p class="mute">Nutri necesita llegar a tu PC (por Tailscale) para leer y apuntar tus comidas.
+      Comprueba que el PC está encendido y que Tailscale está conectado en el teléfono.</p>
+    <button class="btn fill" onclick="location.reload()">Reintentar</button>
   </main>
 </body>
 </html>

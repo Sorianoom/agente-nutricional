@@ -43,14 +43,14 @@ def test_service_worker_served_from_root():
 
 
 def test_pages_link_manifest_and_touch_icon():
-    html = client.get("/mas").text
+    html = client.get("/ajustes").text
     assert 'rel="manifest"' in html
     assert 'rel="apple-touch-icon"' in html
 
 
 def test_profile_options_are_in_spanish():
-    html = client.get("/perfil").text
-    assert "Déficit" in html and "Mantenimiento" in html and "Hombre" in html
+    html = client.get("/ajustes").text
+    assert "Perder" in html and "Mantener" in html and "Hombre" in html
 
 
 def test_no_unaccented_words_in_templates():

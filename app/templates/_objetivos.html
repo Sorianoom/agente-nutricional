@@ -1,0 +1,10 @@
+<div id="objetivos" class="stack tight">
+  {% if target %}
+  <section class="card rows">
+    {% for label, key, unit in (("Calorías", "kcal", "kcal"), ("Proteína", "protein_g", "g"), ("Hidratos", "carbs_g", "g"), ("Grasa", "fat_g", "g")) %}
+    <div><span>{{ label }}</span><span class="mute">{{ target[key] | whole }} {{ unit }}</span></div>
+    {% endfor %}
+  </section>
+  <p class="mute">{% if compensation %}Incluye la compensación de los últimos días. {% endif %}{{ "Calculado con cómo ha cambiado tu cuerpo." if target.method_label == "real" else "Estimado con tus datos; se afina con más medidas." }}{% if saved %} <span role="status">Guardado.</span>{% endif %}</p>
+  {% else %}<p class="notice">{% if saved %}Guardado. {% endif %}Completa tus datos y añade <a href="/progreso">una medida</a> para calcular tu objetivo.</p>{% endif %}
+</div>

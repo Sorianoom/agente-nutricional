@@ -1,0 +1,86 @@
+{# «Hoy» entero. Se vuelve a pintar tras cada cambio (quiet: sin repetir las animaciones de entrada). #}
+{% from "_ui.html" import icon, tile %}
+<div id="hoy" class="hoy{% if quiet %} quiet{% endif %}">
+  <header class="head"><span class="date">{{ date_long }}</span><a class="icon-btn" href="/ajustes" aria-label="Ajustes">{{ icon("ajustes") }}</a></header>
+
+  <div class="hoy-main">
+    <h1 class="hero say">
+      {% if remaining_kcal is none %}{% if has_profile %}Añade una medida y sabrás cuánto te toca comer.{% else %}Cuéntame tus datos y sabrás cuánto te toca comer.{% endif %}
+      {% elif remaining_kcal >= 0 %}Te quedan {{ remaining_kcal | whole }} kcal.
+      {% else %}Te has pasado {{ (0 - remaining_kcal) | whole }} kcal.{% endif %}
+      {% if next %}Ahora toca {{ tile(next.dish.icon, 38, cls="inline") }} {{ next.dish.title[:1] | lower }}{{ next.dish.title[1:] }}.
+      {% elif all_logged %}Ya has apuntado todas las comidas.{% endif %}
+    </h1>
+    {% if remaining_kcal is none %}<a class="btn fill" href="{{ '/progreso' if has_profile else '/ajustes' }}">{{ "Añadir medida" if has_profile else "Completar mis datos" }}</a>{% endif %}
+    <div class="actions">
+      {% if next %}<button type="button" class="btn fill" hx-post="/hoy/comido" hx-vals='{{ {"meal": next.name} | tojson }}' hx-target="#hoy" hx-swap="outerHTML">Lo he comido</button>{% endif %}
+      <a class="btn soft" href="/chat">{{ "Otra cosa" if next else "Apuntar algo" }}</a>
+    </div>
+
+    <section class="panel rv">
+      <div class="timeline" style="--n: {{ slots | length }}">
+        {% for s in slots %}
+        <button type="button" data-fold="#meal-{{ s.name }}" aria-expanded="{{ 'true' if s.open else 'false' }}">
+          <span class="hour">{{ s.hour or "Extra" }}</span>
+          {{ tile(s.icon, 76, off=not s["items"], cls="pop" if s.just_logged or not quiet else "") }}
+          <span class="what"><b>{{ s.name | capitalize }}</b><small>{% if s.kcal is not none %}{{ s.kcal | whole }} kcal{% else %}Nada{% endif %}</small></span>
+        </button>
+        {% endfor %}
+      </div>
+      {% for s in slots %}
+      <div id="meal-{{ s.name }}" class="fold"{% if not s.open %} hidden{% endif %}>
+        {% if s["items"] %}
+        <form hx-post="/hoy/gramos" hx-trigger="change delay:700ms, submit" hx-target="#hoy" hx-swap="outerHTML">
+          <input type="hidden" name="meal" value="{{ s.name }}">
+          {% for i in s["items"] %}
+          <div class="gram-row"><label for="g{{ i.id }}">{{ i.food }}</label>
+            <div class="stepper"><button type="button" id="less{{ i.id }}" data-step="-10" aria-label="10 g menos de {{ i.food }}">{{ icon("minus") }}</button>
+              <span><input id="g{{ i.id }}" name="g{{ i.id }}" value="{{ "%g" | format(i.grams) }}" inputmode="decimal" autocomplete="off"> g</span>
+              <button type="button" id="more{{ i.id }}" data-step="10" aria-label="10 g más de {{ i.food }}">{{ icon("plus") }}</button></div></div>
+          {% endfor %}
+          <p class="mute small">Con 0 g se quita.</p>
+        </form>
+        {% elif s.dish %}
+        <b>{{ s.dish.title }}</b>
+        <ul class="ings">{% for i in s.dish["items"] %}<li><span>{{ i.food }}</span><span class="mute">{{ i.grams | whole }} g</span></li>{% endfor %}</ul>
+        <button type="button" class="btn soft" hx-post="/hoy/comido" hx-vals='{{ {"meal": s.name} | tojson }}' hx-target="#hoy" hx-swap="outerHTML">Lo he comido</button>
+        {% else %}<p class="mute">No hay nada previsto. Si comes algo, díselo a <a href="/chat">Nutri</a>.</p>{% endif %}
+      </div>
+      {% endfor %}
+      <div class="macros">
+        {% for m in macros %}
+        <div><small>{{ m.label }}</small><p><b>{{ m.value | whole }}</b> <small>{% if m.target is not none %}de {{ m.target | whole }} g{% else %}g{% endif %}</small></p>
+          <div class="bar"><i class="fill" style="width: {{ m.pct }}%"></i></div></div>
+        {% endfor %}
+      </div>
+    </section>
+    {% if compensation %}<p class="mute">Tu objetivo de hoy lleva {{ "+" if compensation > 0 else "−" }}{{ compensation | abs | whole }} kcal para compensar los últimos días.</p>{% endif %}
+    {% if unmatched %}<p class="mute">Sin datos en el catálogo, no suman: {{ unmatched | join(", ") }}.</p>{% endif %}
+  </div>
+
+  <div class="hoy-side">
+    {% if next %}
+    <section class="how">
+      <div class="line lit"><h2>Cómo se hace</h2>{% if next.dish.minutes %}<span class="mute">{{ next.dish.minutes }} min</span>{% endif %}</div>
+      <div>{% for i in next.dish["items"] %}
+        <div class="ing">{{ tile(i.icon, 52, cls="tv") }}<span class="grow">{{ i.food }}{% if i.raw %} <small>en crudo</small>{% endif %}</span><span class="mute">{{ i.grams | whole }} g</span></div>
+      {% endfor %}</div>
+      {% with dish = next.dish, big = True, named = False %}{% include "_receta.html" %}{% endwith %}
+    </section>
+    {% endif %}
+
+    {% set c = closing %}
+    <section class="stack tight">
+      <div class="line"><h2>{% if c.streak.current %}{{ c.streak.current }} {{ "día seguido" if c.streak.current == 1 else "días seguidos" }}{% elif c.streak.best %}Sin racha ahora{% else %}Sin racha todavía{% endif %}</h2>
+        {% if c.streak.best > c.streak.current %}<span class="mute">Mejor: {{ c.streak.best }}</span>{% endif %}</div>
+      <div class="week">{% for d in c.streak.week %}<span class="{{ d.state }}" role="img" aria-label="{{ d.letter }}: {{ {"ok": "dentro del margen", "off": "fuera del margen", "open": "sin cerrar"}[d.state] }}">{{ d.letter }}</span>{% endfor %}</div>
+      {% if c.closed and not c.changed %}
+      <p class="mute">{% if c.closed.within %}Día cerrado dentro del ±5 %.{% else %}Día cerrado fuera del ±5 %: {{ c.off | join(", ") }}. Se compensa desde mañana.{% endif %}</p>
+      {% elif totals.kcal and target %}
+      <button type="button" class="btn soft" hx-post="/hoy/cerrar" hx-target="#hoy" hx-swap="outerHTML">{{ "Cerrar de nuevo" if c.closed else "Cerrar el día" }}</button>
+      <p class="mute">{% if c.closed %}Has cambiado comidas después de cerrar. {% endif %}{{ "Estás dentro del ±5 %." if within else "Aún fuera del ±5 %." }}</p>
+      {% endif %}
+      {% if c.yesterday_open and target %}<button type="button" class="link" hx-post="/hoy/cerrar" hx-vals='{"day": "ayer"}' hx-target="#hoy" hx-swap="outerHTML">Cerrar ayer</button>{% endif %}
+    </section>
+  </div>
+</div>
